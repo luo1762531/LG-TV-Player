@@ -1,5 +1,8 @@
 
 <resources>
+    <item name="exo_position" type="id" />
+    <item name="exo_progress" type="id" />
+    <item name="exo_duration" type="id" />
     <item name="remove" type="id" />
     <item name="test" type="id" />
     <item name="stop" type="id" />
@@ -13,5 +16,4 @@
     <item name="translationAudioLanguage" type="id" />
     <item name="translationAudioTargetLanguage" type="id" />
     <item name="episodeDivider" type="id" />
-    <item name="exo_duration" type="id" />
 </resources>
