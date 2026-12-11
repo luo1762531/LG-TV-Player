@@ -1,3 +1,4 @@
+
 import com.android.build.api.artifact.SingleArtifact
 import com.fongmi.gradle.AbiApkPackaging
 import com.fongmi.gradle.GenerateObfuscationDictionaryTask
@@ -6,9 +7,18 @@ plugins {
     alias libs.plugins.android.application
 }
 
+// local.properties 允许不存在，避免 GitHub 构建时因缺少本地配置而失败
 def localProps = new Properties()
-rootProject.file('local.properties').withInputStream {
-    localProps.load(it)
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.isFile()) {
+    localPropsFile.withInputStream {
+        localProps.load(it)
+    }
+}
+
+// 只有签名信息完整时才启用 Release 签名
+def hasReleaseSigning = ['storeFile', 'keyAlias', 'storePassword'].every {
+    localProps.getProperty(it)?.trim()
 }
 
 android {
@@ -55,23 +65,30 @@ android {
         viewBinding = true
     }
 
-    signingConfigs {
-        release {
-            storeFile file(localProps['storeFile'])
-            keyAlias localProps['keyAlias']
-            keyPassword localProps['storePassword']
-            storePassword localProps['storePassword']
+    if (hasReleaseSigning) {
+        signingConfigs {
+            release {
+                storeFile file(localProps.getProperty('storeFile'))
+                keyAlias localProps.getProperty('keyAlias')
+                keyPassword localProps.getProperty('storePassword')
+                storePassword localProps.getProperty('storePassword')
+            }
         }
     }
 
     buildTypes {
+        // Debug 不指定 Release 签名，使用 Gradle 默认调试签名
         debug {
-            signingConfig = signingConfigs.release
         }
+
         release {
             minifyEnabled = true
             shrinkResources = true
-            signingConfig = signingConfigs.release
+
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.release
+            }
+
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
