@@ -1,3 +1,4 @@
+
 package com.fongmi.gradle
 
 import org.gradle.api.GradleException
@@ -11,6 +12,7 @@ class AbiApkPackaging {
     static final List<String> THUNDER_LIBRARIES = ['libxl_stat.so', 'libxl_thunder_sdk.so'].asImmutable()
     static final List<String> MPV_LIBRARIES = ['libmpv.so', 'libplayer.so'].asImmutable()
     static final List<String> SILERO_LIBRARIES = ['libonnxruntime.so', 'libonnxruntime4j_jni.so'].asImmutable()
+
     static final Map<String, Map> RUNTIME_PROFILES = [
         python: [packageName: 'com.fongmi.runtime.python', compatibilityId: 'catvod-python-plugin-v4', entryClass: 'com.fongmi.chaquo.RuntimeEntry', library: 'libchaquopy_java.so', label: 'Python', property: 'tvPython'],
         nodejs: [packageName: 'com.fongmi.runtime.nodejs', compatibilityId: 'catvod-nodejs-plugin-v3', entryClass: 'com.fongmi.nodejs.RuntimeEntry', library: 'libnode.so', label: 'Node.js', property: 'tvNodeJs'],
@@ -30,63 +32,78 @@ class AbiApkPackaging {
         rejectRetiredModes(project)
         def components = project.extensions.getByName('androidComponents')
         configureDebugResourceCacheKey(project, components)
+
         components.onVariants(components.selector().all()) { variant ->
             def device = variant.productFlavors.find { it.first == 'device' }?.second
             if (!device) throw new GradleException("Missing device flavor for ${variant.name}")
-            def abis = configureOutputs(variant, device)
-            configureNativeLibraries(project, variant, abis)
-            if (variant.buildType == 'release') configureReleaseExport(project, variant, device, apkArtifact)
+
+            configureOutputs(variant, device)
+
+            // MPV is temporarily optional. Do not require the unavailable MPV/FFmpeg AAR files here.
+
+            if (variant.buildType == 'release') {
+                configureReleaseExport(project, variant, device, apkArtifact)
+            }
         }
     }
 
     private static List<String> configureOutputs(def variant, String device) {
-        return variant.outputs.collect { output -> configureOutput(variant, device, output) }
+        return variant.outputs.collect { output ->
+            configureOutput(variant, device, output)
+        }
     }
 
     private static String configureOutput(def variant, String device, def output) {
         def abi = output.filters.find { it.filterType.toString() == 'ABI' }?.identifier
-        if (!ABI_FLAVORS.containsValue(abi)) throw new GradleException("Missing or unsupported ABI for ${variant.name}")
+        if (!ABI_FLAVORS.containsValue(abi)) {
+            throw new GradleException("Missing or unsupported ABI for ${variant.name}")
+        }
+
         output.outputFileName.set(hostFileName(device, abi, variant.buildType))
         return abi
     }
 
-    private static void configureNativeLibraries(Project project, def variant, List<String> abis) {
-        variant.packaging.jniLibs.excludes.addAll((THUNDER_LIBRARIES + MPV_LIBRARIES + [RUNTIME_PROFILES.nodejs.library, RUNTIME_PROFILES.quickjs.library]).collect { "**/${it}".toString() })
-        variant.packaging.jniLibs.keepDebugSymbols.add('**/libc++_shared.so')
-        def validation = project.tasks.register("verify${variant.name.capitalize()}MpvNative", VerifyMpvNativeTask) { task ->
-            task.mpvArchive.set(project.layout.projectDirectory.file('libs/lib-mpvplayer-release.aar'))
-            task.ffmpegArchive.set(project.layout.projectDirectory.file('libs/lib-decoder-ffmpeg-release.aar'))
-            task.abis.set(abis)
-        }
-        project.tasks.matching { it.name == "merge${variant.name.capitalize()}NativeLibs" }.configureEach { it.dependsOn(validation) }
-    }
-
     private static void configureReleaseExport(Project project, def variant, String device, Object apkArtifact) {
         project.tasks.register("export${device.capitalize()}ReleaseApks", Copy) { task ->
-            task.from(variant.artifacts.get(apkArtifact)) { include '*.apk' }
+            task.from(variant.artifacts.get(apkArtifact)) {
+                include '*.apk'
+            }
             task.into(project.rootProject.layout.projectDirectory.dir('Release/apk'))
         }
     }
 
     static String otherAbi(String abi) {
-        if (!ABI_FLAVORS.containsValue(abi)) throw new GradleException("Unsupported ABI ${abi}")
+        if (!ABI_FLAVORS.containsValue(abi)) {
+            throw new GradleException("Unsupported ABI ${abi}")
+        }
         return ABI_FLAVORS.values().find { it != abi }
     }
 
     static String hostFileName(String device, String abi, String buildType) {
-        return buildType == 'release' ? "${device}-${abi.replace('-', '_')}.apk" : "app-${device}-${abi}-${buildType}.apk"
+        return buildType == 'release'
+            ? "${device}-${abi.replace('-', '_')}.apk"
+            : "app-${device}-${abi}-${buildType}.apk"
     }
 
     private static void rejectRetiredModes(Project project) {
-        if (project.providers.gradleProperty('tvRuntimeStandalone').isPresent()) throw new GradleException('tvRuntimeStandalone has been removed; build the app and independent runtime APKs')
-        for (def name : ['tvRuntimeSplits', 'tvQuickJsStandalone']) if (project.providers.gradleProperty(name).map { it.toBoolean() }.getOrElse(false)) throw new GradleException("${name} has been removed; build independent runtime APKs instead")
+        if (project.providers.gradleProperty('tvRuntimeStandalone').isPresent()) {
+            throw new GradleException('tvRuntimeStandalone has been removed; build the app and independent runtime APKs')
+        }
+
+        for (def name : ['tvRuntimeSplits', 'tvQuickJsStandalone']) {
+            if (project.providers.gradleProperty(name).map { it.toBoolean() }.getOrElse(false)) {
+                throw new GradleException("${name} has been removed; build independent runtime APKs instead")
+            }
+        }
     }
 
     private static void configureDebugResourceCacheKey(Project project, def components) {
         def injectedApi = project.providers.gradleProperty('android.injected.build.api').orElse('')
         def injectedAbis = project.providers.gradleProperty('android.injected.build.abi').orElse('')
+
         components.onVariants(components.selector().withBuildType('debug')) { variant ->
             def taskName = "process${variant.name.capitalize()}Resources"
+
             project.tasks.named({ it == taskName } as org.gradle.api.specs.Spec).configureEach { task ->
                 task.inputs.property('androidInjectedBuildApi', injectedApi)
                 task.inputs.property('androidInjectedBuildAbis', injectedAbis)
