@@ -37,9 +37,8 @@ class AbiApkPackaging {
             def device = variant.productFlavors.find { it.first == 'device' }?.second
             if (!device) throw new GradleException("Missing device flavor for ${variant.name}")
 
-            configureOutputs(variant, device)
-
-            // MPV is temporarily optional. Do not require the unavailable MPV/FFmpeg AAR files here.
+            def abis = configureOutputs(variant, device)
+            configureNativeLibraries(project, variant, abis)
 
             if (variant.buildType == 'release') {
                 configureReleaseExport(project, variant, device, apkArtifact)
@@ -61,6 +60,16 @@ class AbiApkPackaging {
 
         output.outputFileName.set(hostFileName(device, abi, variant.buildType))
         return abi
+    }
+
+    private static void configureNativeLibraries(Project project, def variant, List<String> abis) {
+        variant.packaging.jniLibs.excludes.addAll(
+            (THUNDER_LIBRARIES + MPV_LIBRARIES + [RUNTIME_PROFILES.nodejs.library, RUNTIME_PROFILES.quickjs.library]).collect { "**/${it}".toString() }
+        )
+        variant.packaging.jniLibs.keepDebugSymbols.add('**/libc++_shared.so')
+
+        // MPV native AAR verification is temporarily disabled because the AAR files are unavailable.
+        // The rest of the native-library packaging rules remain unchanged.
     }
 
     private static void configureReleaseExport(Project project, def variant, String device, Object apkArtifact) {
