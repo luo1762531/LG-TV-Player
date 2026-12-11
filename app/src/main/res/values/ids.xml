@@ -1,3 +1,5 @@
+
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
 
     <item name="remove" type="id" />
@@ -14,5 +16,7 @@
     <item name="translationAudioTargetLanguage" type="id" />
 
     <item name="episodeDivider" type="id" />
+
+    <item name="exo_duration" type="id" />
 
 </resources>
