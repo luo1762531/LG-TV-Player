@@ -4,9 +4,8 @@ name: Android APK Build
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
+        branches:
+      - fongmir
 
 permissions:
   contents: read
