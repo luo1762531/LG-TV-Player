@@ -9,7 +9,11 @@ import java.util.zip.ZipFile
 
 class MpvNativeLibraries {
 
-    private static final Set<String> SPLIT_FFMPEG = ['libavcodec.so', 'libavdevice.so', 'libavfilter.so', 'libavformat.so', 'libavutil.so', 'libswresample.so', 'libswscale.so'].toSet().asImmutable()
+    private static final Set<String> SPLIT_FFMPEG = [
+            'libavcodec.so', 'libavdevice.so', 'libavfilter.so', 'libavformat.so', 'libavutil.so', 'libswresample.so', 'libswscale.so',
+            // WebHTV's renamed FFmpeg 9 split libraries must also be rejected by the unified-FFmpeg verifier.
+            'libmvcodec.so', 'libmvdevice.so', 'libmvfilter.so', 'libmvformat.so', 'libmvutil.so', 'libmwresample.so', 'libmwscale.so'
+    ].toSet().asImmutable()
 
     static Map<String, String> hostLibraries(File mpvArchive, File ffmpegArchive, String abi) {
         def hashes = [:]
