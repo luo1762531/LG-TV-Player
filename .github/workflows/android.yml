@@ -32,6 +32,15 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x gradlew
 
+      - name: Diagnose Media3 compile classpath
+        run: |
+          ./gradlew :app:dependencies --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
+          ./gradlew :app:dependencyInsight --dependency media3-common --configuration leanbackDebugCompileClasspath --no-daemon --console=plain --info || true
+          ./gradlew :app:dependencyInsight --dependency media3-exoplayer --configuration leanbackDebugCompileClasspath --no-daemon --console=plain --info || true
+          ./gradlew :app:dependencyInsight --dependency media3-transformer --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
+          ./gradlew :app:dependencyInsight --dependency media3-muxer --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
+          ./gradlew :app:dependencyInsight --dependency media3-decoder-ffmpeg --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
+
       - name: Build Android TV Debug APK
         run: ./gradlew :app:assembleLeanbackDebug --no-daemon --stacktrace
 
