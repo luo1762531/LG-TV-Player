@@ -15,6 +15,8 @@ dependencyResolutionManagement {
     repositories {
         // FongMi-patched Media3 artifacts are vendored here once restored.
         maven { url = uri("$rootDir/third_party/maven") }
+        // Pinned, reproducible FongMi Media3 artifacts; upstream repository commit is immutable.
+        maven { url = uri("https://raw.githubusercontent.com/webhtv/webhtv/0eedf2f806dd569c95c82269945bb8ce30a5d495/third_party/maven") }
         mavenCentral()
         google()
         flatDir { dirs "$rootDir/app/libs" }
