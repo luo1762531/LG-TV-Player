@@ -138,6 +138,10 @@ dependencies {
     implementation libs.lifecycle.service
     implementation libs.media
     implementation libs.bundles.media3
+    // Reuse the existing LibRtmp client to avoid duplicate io.antmedia classes.
+    implementation(libs.media3.datasource.rtmp) {
+        exclude group: 'io.antmedia', module: 'rtmp-client'
+    }
     implementation libs.nextlib.media3ext
     implementation libs.palette
     implementation libs.recyclerview
