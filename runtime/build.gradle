@@ -19,7 +19,12 @@ def repository = layout.projectDirectory.dir('..')
 def appDirectory = repository.dir('app')
 
 def localProps = new Properties()
-providers.fileContents(repository.file('local.properties')).asText.get().with { localProps.load(new StringReader(it)) }
+def localPropsFile = repository.file('local.properties')
+if (localPropsFile.isFile()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+def releaseKeyPassword = localProps.getProperty('keyPassword') ?: localProps.getProperty('storePassword')
+def hasReleaseSigning = ['storeFile', 'keyAlias', 'storePassword'].every { localProps.getProperty(it)?.trim() } && releaseKeyPassword?.trim()
 
 def requestedVersionCode = providers.gradleProperty("${profile.property}VersionCode").map { it.toInteger() }.get()
 def requestedVersionName = providers.gradleProperty("${profile.property}VersionName").get()
@@ -100,21 +105,29 @@ android {
         targetCompatibility JavaVersion.VERSION_21
     }
 
-    signingConfigs {
-        release {
-            storeFile = appDirectory.file(localProps.getProperty('storeFile')).asFile
-            keyAlias = localProps.getProperty('keyAlias')
-            storePassword = localProps.getProperty('storePassword')
-            keyPassword = localProps.getProperty('storePassword')
-            enableV1Signing = true
-            enableV2Signing = true
-            enableV3Signing = false
-            enableV4Signing = false
+    if (hasReleaseSigning) {
+        signingConfigs {
+            release {
+                storeFile = appDirectory.file(localProps.getProperty('storeFile')).asFile
+                keyAlias = localProps.getProperty('keyAlias')
+                storePassword = localProps.getProperty('storePassword')
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = false
+                enableV4Signing = false
+            }
         }
     }
 
     buildTypes.configureEach {
-        signingConfig = signingConfigs.release
+        if (name == 'release') {
+            if (!hasReleaseSigning) throw new GradleException('Release Runtime signing requires storeFile, keyAlias and storePassword in local.properties')
+            signingConfig = signingConfigs.release
+        } else {
+            // The main app debug APK and debug Runtime APK use the same Gradle debug key.
+            signingConfig = signingConfigs.debug
+        }
         minifyEnabled = true
         shrinkResources = true
         proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
