@@ -122,8 +122,7 @@ android {
 
     buildTypes.configureEach {
         if (name == 'release') {
-            if (!hasReleaseSigning) throw new GradleException('Release Runtime signing requires storeFile, keyAlias and storePassword in local.properties')
-            signingConfig = signingConfigs.release
+            if (hasReleaseSigning) signingConfig = signingConfigs.release
         } else {
             // The main app debug APK and debug Runtime APK use the same Gradle debug key.
             signingConfig = signingConfigs.debug
