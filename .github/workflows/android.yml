@@ -41,6 +41,18 @@ jobs:
           ./gradlew :app:dependencyInsight --dependency media3-muxer --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
           ./gradlew :app:dependencyInsight --dependency media3-decoder-ffmpeg --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
 
+          ./gradlew :app:dependencyInsight --dependency exoplayerhdrutils --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
+          ./gradlew :app:checkLeanbackDebugDuplicateClasses --no-daemon --console=plain || true
+          for aar in $(find "$HOME/.gradle/caches/modules-2/files-2.1/androidx.media3" -type f -name '*.aar' 2>/dev/null); do
+            classes=$(mktemp)
+            unzip -p "$aar" classes.jar > "$classes" 2>/dev/null || true
+            if [ -s "$classes" ]; then
+              echo "=== AAR: $aar ==="
+              jar tf "$classes" | grep -E 'androidx/media3/(common/(DecoderMode|DolbyVisionOutputPolicy|DiscMenuController|DiscMenuState)|common/text/(SubtitleContent|SubtitleOffsets|SubtitleSelectionState)|common/util/TrackSelectionRestorer|exoplayer/(hls/HlsPlaybackTimeline|iso/IsoDiscPreparation|text/SubtitleTrackInfo)|mpvplayer/MpvPlayer|transformer/AudioClipReader|muxer/)' || true
+            fi
+            rm -f "$classes"
+          done
+
       - name: Build Android TV Debug APK
         run: ./gradlew :app:assembleLeanbackDebug --no-daemon --stacktrace
 
