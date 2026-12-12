@@ -70,7 +70,7 @@ android {
             release {
                 storeFile file(localProps.getProperty('storeFile'))
                 keyAlias localProps.getProperty('keyAlias')
-                keyPassword localProps.getProperty('storePassword')
+                keyPassword localProps.getProperty('keyPassword') ?: localProps.getProperty('storePassword')
                 storePassword localProps.getProperty('storePassword')
             }
         }
