@@ -13,6 +13,8 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // FongMi-patched Media3 artifacts are vendored here once restored.
+        maven { url = uri("$rootDir/third_party/maven") }
         mavenCentral()
         google()
         flatDir { dirs "$rootDir/app/libs" }
