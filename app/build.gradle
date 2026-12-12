@@ -70,7 +70,7 @@ android {
             release {
                 storeFile file(localProps.getProperty('storeFile'))
                 keyAlias localProps.getProperty('keyAlias')
-                keyPassword localProps.getProperty('storePassword')
+                keyPassword localProps.getProperty('keyPassword') ?: localProps.getProperty('storePassword')
                 storePassword localProps.getProperty('storePassword')
             }
         }
@@ -138,6 +138,11 @@ dependencies {
     implementation libs.lifecycle.service
     implementation libs.media
     implementation libs.bundles.media3
+    implementation libs.exoplayer.hdr.utils
+    // Reuse the existing LibRtmp client to avoid duplicate io.antmedia classes.
+    implementation(libs.media3.datasource.rtmp) {
+        exclude group: 'io.antmedia', module: 'rtmp-client'
+    }
     implementation libs.nextlib.media3ext
     implementation libs.palette
     implementation libs.recyclerview
