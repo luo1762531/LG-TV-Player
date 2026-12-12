@@ -138,6 +138,7 @@ dependencies {
     implementation libs.lifecycle.service
     implementation libs.media
     implementation libs.bundles.media3
+    implementation libs.exoplayer.hdr.utils
     // Reuse the existing LibRtmp client to avoid duplicate io.antmedia classes.
     implementation(libs.media3.datasource.rtmp) {
         exclude group: 'io.antmedia', module: 'rtmp-client'
