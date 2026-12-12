@@ -6,6 +6,7 @@ on:
     branches:
       - fongmi
       - repair/media3-baseline
+      - 'repair/**'
 
 permissions:
   contents: read
