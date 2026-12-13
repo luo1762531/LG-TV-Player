@@ -1668,15 +1668,10 @@ public class PlayerManager implements ParseCallback {
     }
 
     private static boolean isMpvDecoderFailure(PlaybackException error) {
-        return switch (error.errorCode) {
-            case PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-                    PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
-                    PlaybackException.ERROR_CODE_DECODING_FAILED,
-                    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
-                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-                    PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED -> true;
-            default -> false;
-        };
+        // The MPV bridge reports native demux/decode failures as DECODING_FAILED.
+        // Keep the cross-engine retry narrow: decoder resource reclamation and
+        // Exo-specific initialization/query errors are not MPV failure signals.
+        return error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED;
     }
 
     private void restartCurrent() {
