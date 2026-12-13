@@ -47,6 +47,24 @@ class MpvNativeLibrariesTest {
     }
 
     @Test
+    void rejectsProgramHeaderTableOutsideFile() {
+        byte[] elf = syntheticElf(true, true)
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putLong(32, elf.length - 8L)
+        expectGradleFailure('Invalid ELF program header table') {
+            MpvNativeLibraries.needed(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
+    void rejectsDynamicSegmentNotMappedByLoadSegment() {
+        byte[] elf = syntheticElf(true, true)
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putLong(64 + 32, 175L)
+        expectGradleFailure('ELF PT_DYNAMIC is not mapped by PT_LOAD') {
+            MpvNativeLibraries.needed(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
     void rejectsDuplicateDynamicSegments() {
         byte[] elf = syntheticElf(true, true)
         ByteBuffer data = ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN)
