@@ -62,7 +62,7 @@ public final class ParseWebView extends WebView implements DialogInterface.OnDis
     private boolean stopped;
     private volatile boolean loadFailed;
     private boolean detect;
-    private int pageGeneration;
+    private volatile int pageGeneration;
     private String clickScript;
     private String from;
     private String key;
@@ -140,6 +140,9 @@ public final class ParseWebView extends WebView implements DialogInterface.OnDis
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             if (callbackRef.get() == null || loadFailed) return super.shouldInterceptRequest(view, request);
+            // Requests may finish after WebView has navigated to another page. Capture the
+            // generation here and discard any result that no longer belongs to the active page.
+            int generation = pageGeneration;
             Uri uri = request.getUrl();
             String url = uri.toString();
             String host = uri.getHost();
@@ -149,10 +152,12 @@ public final class ParseWebView extends WebView implements DialogInterface.OnDis
             Map<String, String> headers = request.getRequestHeaders();
             if (WebViewCloudflare.isTurnstile(uri)) App.post(ParseWebView.this::showDialog);
             if (detect && PLAYER.matcher(url).find() && addUrl(url)) {
-                onParseAdd(headers, url);
+                App.post(() -> {
+                    if (isCurrentGeneration(generation)) startChild(headers, url);
+                });
             } else if (isVideoFormat(url)) {
                 App.post(() -> {
-                    if (!loadFailed) onParseSuccess(headers, url);
+                    if (isCurrentGeneration(generation)) onParseSuccess(headers, url);
                 });
             }
             return super.shouldInterceptRequest(view, request);
@@ -245,6 +250,10 @@ public final class ParseWebView extends WebView implements DialogInterface.OnDis
         } catch (Exception ignored) {
             return Sniffer.isVideoFormat(url);
         }
+    }
+
+    private boolean isCurrentGeneration(int generation) {
+        return !stopped && !loadFailed && generation == pageGeneration && callbackRef.get() != null;
     }
 
     private void onParseAdd(Map<String, String> headers, String url) {
