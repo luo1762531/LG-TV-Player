@@ -866,3 +866,31 @@ No production source, Gradle dependency, binary, Runtime payload, or original `f
 - The consumer does not treat PCM as an un-timed byte stream. Each chunk has `startUs()`, `endUs()`, and `pcm()`; the translator gates chunks against current playback position and an allowed input lead, detects discontinuities, validates sample-duration versus media-time duration, and maps returned source-time offsets back onto the media clock.
 - Pause, buffering, end-of-item, seek, audio-track changes, period transitions, output passthrough/tunneling, and native-capture-unavailable states have explicit handling. Queue overflow is a playback-level failure, not something to silently drop and continue.
 - Therefore a future LG adapter must provide: stable capture-token ownership; period identity and generation changes; interleaved PCM format metadata (sample rate/channels/bytes per frame); timestamped chunk boundaries; bounded queue/backpressure and overflow reporting; discontinuity detection; listener teardown; and explicit output capability statuses. A basic `AudioProcessor` can tap PCM but does not by itself provide all of these lifecycle and timestamp guarantees.
+
+
+## 2026-12-13 follow-up: independent MPV AAR candidate audit
+
+### Candidate located; not a drop-in replacement
+
+- Located a public project, `kukuqi666/TVboxOSC@793e60e6b4f1fb607f728909e8c410eccfdeb736`, which does contain both previously missing archive names:
+  - `engine/core/libs/lib-mpvplayer-release.aar`: 14,669,818 bytes; Git blob `5747b13b68203afd59d9e8a5556d55f68a1a15b0`.
+  - `engine/core/libs/lib-decoder-ffmpeg-release.aar`: 23,417,470 bytes; Git blob `d5ec37f244cc20e71aa53019c62c848620a162c8`.
+- This closes the question of whether any public fork publishes similarly named AARs. It does **not** establish that the bytes match LG's expected Java/JNI API or FFmpeg ABI.
+- The candidate's app and runtime Gradle configuration currently filter to `arm64-v8a` only; its MPV preparation script extracts only `jni/arm64-v8a/libmpv.so` and `libplayer.so`. LG's packaging/verifier is designed for both `arm64-v8a` and `armeabi-v7a`, so the candidate cannot satisfy LG's ABI matrix as-is.
+- Its runtime contract is `tvbox-mpv-split-ffmpeg-v1`; the candidate pins the SHA-256 of both AARs into a host/runtime payload identity. Its own documentation says the host supplies split FFmpeg libraries (`libavcodec.so`, `libavformat.so`, etc.) and `libc++_shared.so`. LG's current verifier deliberately requires unified `libffmpeg.so` dependencies and the LG runtime compatibility ID `mpv-jni-ffmpeg-shared-v1`. These contracts are materially different.
+- Candidate code uses the `androidx.media3.mpvplayer` namespace, but its exposed call surface is only partially visible through its host source; no binary class/symbol inspection has been completed. Do not infer method compatibility from package names or archive names.
+- The candidate repository declares **AGPL-3.0** at its root. The AARs also bundle third-party native dependencies whose notices and licenses must be individually checked. No candidate binary or source was copied into LG.
+- Decision: retain the candidate as a useful reference for optional-runtime APK assembly, payload hashing, signature/ABI validation, and release regression tests. Reject direct AAR substitution unless a future exact binary audit proves both ABIs, class/method compatibility, FFmpeg dependency topology, C++ runtime identity, and license obligations.
+
+### Five-track checkpoint after candidate audit
+
+1. **Media3 extensions:** public locked Media3 trees still do not define the imported FongMi-private API families. Keep source-provenance search separate from the public Media3 dependency coordinates; if no source is found, implement LG-owned adapters by feature group with behavior tests.
+2. **MPV:** a second public AAR candidate exists, but its current single-ABI, split-FFmpeg, AGPL runtime contract differs from LG. Do not import it; continue the LG-owned runtime/build route and compare API surfaces only after obtaining inspectable source or approved binary evidence.
+3. **FFmpeg:** candidate uses split FFmpeg host libraries, whereas LG's gate expects unified `libffmpeg.so`. Keep the current ELF/SONAME/DT_NEEDED verifier and require real two-ABI payloads before acceptance.
+4. **Multi-source:** current ParseJob call cancellation, playback generation invalidation, and WebView page-generation guard remain the chosen design. CI run `49117150830` has passed BuildSrc tests, parse/cancellation tests, MPV diagnostics, and Media3 classpath diagnostics; its APK compile step is still reported in progress, with no artifact available. The completed earlier run `49057724763` failed at Java compilation on the missing extension/MPV API families.
+5. **Subtitles/audio:** no evidence was found that the candidate AAR provides `AudioPcmSource`, `PlaybackPcmCapture`, or `TimedPcmBuffer`. Preserve the timestamped PCM contract; do not replace it with an untimed processor tap.
+
+### Scope and release guard
+
+- This checkpoint is documentation/research only. No external AAR, FFmpeg binary, native library, Gradle dependency, or player source was added.
+- PR #1 remains Draft and unmerged; the `fongmi` upstream branch remains untouched.
