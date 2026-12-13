@@ -243,3 +243,36 @@ The public FongMi/media `release` tree at commit 2bc207851df311340767e913931ca7b
 LG's pinned artifact version is `1.11.0-alpha01-fongmi`, while the public FongMi/media `release` tree inspected here is a later `1.11.1` source line. Do not mix these versions in the same runtime. The practical next check is to locate the exact source tag/commit for the alpha fork and build only the required modules from that matching tree; if that exact source cannot be obtained, keep the standard Media3 baseline and isolate missing FongMi-only APIs behind a separately implemented adapter rather than silently swapping the whole dependency family.
 
 The follow-up hardening also applies the no-path `DT_NEEDED` rule to MPV's host `libc++_shared.so`, not only the MPV/FFmpeg JNI objects, and adds a dedicated host-runtime regression test. The latest test count is 14; this code change requires the new CI run before it can be considered verified.
+
+## 12. CI run 49047028049 and renderer/source integration findings (2026-12-13)
+
+Run: https://github.com/luo1762531/LG-TV-Player/actions/runs/49047028049
+
+- Build logic unit tests passed (14/14).
+- `:app:compileLeanbackDebugJavaWithJavac` failed; javac reported 100 errors and 3 warnings. The APK upload step was skipped and the run produced no artifact.
+- The first errors include missing `androidx.media3.common.DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, `DiscMenuState`, `PlayerTransferState.PlaybackSettings`, `common.text.SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `TrackSelectionRestorer`, `decoder.ffmpeg.FfmpegMotionInterpolationController`, `exoplayer.hls.HlsPlaybackTimeline`, `exoplayer.iso.IsoDiscPreparation`, `exoplayer.text.SubtitleTrackInfo`, and the MPV package. The task-level failure is Java compilation, not native packaging or device playback.
+- The dependency report confirms that the customized NextLib artifact resolves as `io.github.anilbeesetti:nextlib-media3ext:1.10.0-0.12.1-fongmi-softload-av3a-avs3-ffmpeg901-r5`; that fact alone does not prove the private Media3 API set is complete.
+
+### 12.1 Existing Exo FFmpeg integration must be preserved
+
+The current app does not construct a plain `ExoPlayer.Builder` with NextLib's upstream `NextRenderersFactory`. `ExoPlayerSession` obtains its renderer factory through `ExoUtil.buildRenderersFactory(...)`. LG's `ExoRenderersFactory` extends the customized `FfmpegMotionRenderersFactory` and configures the existing `DecoderManager`, decoder fallback, SurfaceControl frame retention, extension renderer priority, audio passthrough, Dolby Vision output policy, runtime updates, and MediaCodec video-renderer prewarming. It also adds the secondary subtitle output and libass clock renderer.
+
+The upstream NextLib `NextRenderersFactory` extends ordinary `DefaultRenderersFactory`. Replacing LG's current factory wholesale would therefore discard or bypass several LG-specific behaviors. Keep the current factory path; use upstream NextLib only as a source of independently reviewable decoder/native implementation ideas. Any selective source reuse requires a GPL-3.0 compatibility review and exact Media3 API/native-symbol validation. The current upstream NextLib tag inspected for comparison targets Media3 1.11.0, not LG's `1.11.0-alpha01-fongmi` fork.
+
+### 12.2 Alternative NextLib fork check
+
+The separately published `Darkstar085/nextlib-extended` is another GPL-3.0 option, but its inspected build currently filters native ABIs to `armeabi-v7a` and `arm64-v8a` and targets Media3 1.11.1. It is not a drop-in for LG's current custom Media3 baseline or any x86 emulator package. Retain it as a comparison/reference only; do not replace the current artifact based on its README claims.
+
+### 12.3 Existing multi-source extension seam
+
+LG already has an application-owned source extractor registry in `app/src/main/java/com/fongmi/android/tv/player/extractor/Source.java`. The registry currently composes `Push`, `Video`, `WebView`, `Strm`, `Thunder`, `TVBus`, and `YouTube` extractors. Its `Source.Extractor` contract includes `fetch(String)`, `match(Uri)`, and optional `stop()`/`exit()` lifecycle methods. The parent `Source` coordinates playback generations, cancellation, and extractor shutdown.
+
+This is the appropriate LG-owned seam for adding or replacing a source resolver. Prefer a narrowly scoped adapter implementing this interface and preserve the sequence/cancellation checks; do not import an entire third-party source framework or copy AGPL application code. New extractors must be tested for URI matching, headers/proxy behavior, cancellation, stale playback completion, and cleanup.
+
+### 12.4 MPV bridge method inventory from current callers
+
+The current `MpvPlayerEngine` calls the missing player surface for playback lifecycle, track and subtitle state, subtitle retry/live output/bitmap observation, PCM capture, decoder selection, Dolby Vision and audio passthrough, video output toggles, disc data source setup, end trimming, and motion interpolation. Representative calls include `getPlaybackPcmCapture`, `getSubtitleContentForSelection`, `retrySubtitleContent`, `observeSubtitleText`, `observeBitmapSubtitleOutput`, `getSubtitleLiveOutput`, `setDiscDataSourceFactory`, `setEndTrimDurationMs`, `setVideoOutput`, `setDolbyVisionOutputPolicy`, and `setAudioPassthroughEnabled`.
+
+This confirms that the missing MPV API is not merely a thin play/pause JNI wrapper. The adapter must either implement these capabilities with verified behavior or the app must explicitly refactor each consumer and retain a documented feature matrix. No compile-only stub or no-op method is acceptable.
+
+Decision for the next implementation pass: first recover/replace the shared Media3 API ownership layer; in parallel, keep the MPV bridge and source extractor contracts independently specified. Do not replace the renderer factory, native loader, or source registry while the build is blocked on missing APIs.
