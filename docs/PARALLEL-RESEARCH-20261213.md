@@ -967,3 +967,10 @@ This confirms the implementation split:
 - Compared with the earlier TVboxOSC candidate, this AVBox fork is more useful as a dual-ABI Android JNI architecture reference. It still does **not** solve LG's Media3 custom API imports, PCM capture contract, or current unified-FFmpeg ABI.
 
 Decision: keep Exo as the active engine. Continue to model two MPV integration options separately (AAR bridge vs. LG-owned JNI loader); do not mix their packaging models. Before any MPV source implementation, choose a licensing path and generate a complete native manifest (SHA-256, ELF class/machine, SONAME, DT_NEEDED, exported JNI symbols, NEEDED closure, 16 KB alignment) for both ABIs.
+
+
+### Multi-source follow-up: reset URL reservations per document
+
+- A second edge case remained after the stale-request guard: the five-URL dedupe/candidate budget was stored for the entire WebView lifetime. A legitimate top-level navigation could inherit the previous document's URL reservations and suppress the same media URL on the new page.
+- Commit `93f0a94cd9b25e49412052b422f901c49baa5bad` clears the synchronized URL set on each `onPageStarted`. This makes the dedupe set and `MAX_URLS=5` budget document-scoped, matching the generation guard. The existing stop-time cleanup remains.
+- This change is intentionally narrow; it does not alter child parser behavior, candidate matching, or the maximum number of candidates within one document.
