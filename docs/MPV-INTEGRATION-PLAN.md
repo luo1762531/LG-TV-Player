@@ -33,6 +33,23 @@ This is a source/API compatibility failure, not evidence of a Native ABI or devi
 
 The upstream `mpv-android` project explicitly states that it is an Android application, not an importable AAR/library module. Its `MPVLib`, view, and native code are reference material for an app-owned integration; adding an assumed Maven/AAR dependency is not a valid shortcut. Any source reuse must be checked against the exact upstream license and file-level notices.
 
+## 2.2 Compatibility-layer fork evidence (reviewed, not adopted)
+
+A separate GPL-3.0 fork, `ctowl2018/NewTV2`, contains app-owned compatibility value types under `com.fongmi.android.tv.player.compat` for `DecoderMode`, `SubtitleOffsets`, `SubtitleSelectionState`, and `SubtitleContent`. Its own comments explain that these replace selected Media3-private-branch types when the application no longer relies on those types being consumed by the AAR.
+
+This is useful architectural evidence, but it is **not a drop-in fix for this branch**:
+
+- Its `SubtitleContent` implementation intentionally returns/retains an `UNSUPPORTED` state because transcript extraction depended on private Media3/libass functionality that was removed in that fork.
+- Its `PlayerEngine` compatibility surface defaults subtitle transcript support to false and its player engine enum is Exo-only; the inspected tree does not provide the MPV engine required by this project.
+- The fork is GPL-3.0, so any source reuse requires a deliberate license-compatibility review and preservation of notices.
+
+Decision: use this fork only as evidence that a narrow app-owned compatibility layer may be possible for pure value types whose behavior is not consumed by AAR APIs. Do not copy its implementation wholesale, do not downgrade LG's subtitle/transcript capabilities silently, and do not use app-local replacement types for classes that cross Media3/AAR binary boundaries. Each candidate type must be traced through callers and compiled signatures first.
+
+References inspected:
+- `ctowl2018/NewTV2` compatibility types: `app/src/main/java/com/fongmi/android/tv/player/compat/`.
+- `ctowl2018/NewTV2` engine contract: `app/src/main/java/com/fongmi/android/tv/player/engine/PlayerEngine.java`.
+- The current `FongMi/TV` source also imports the private Media3 types, but its inspected source tree does not include definitions for those types or the MPV player AARs; it is not sufficient by itself to restore this branch's missing dependency artifacts.
+
 ## 3. Porting boundaries
 
 ### Keep LG-owned integration
