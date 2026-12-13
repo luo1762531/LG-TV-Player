@@ -138,3 +138,27 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 - Preserve LG's Runtime architecture, native safety checks and existing playback/subtitle functionality.
 - Do not merge Draft PR #1 until the Media3 compile classpath and MPV bridge are real, compatible and verified.
 - GPL-3.0 project sources may be studied/ported only with file-level license and notice review; Apache-2.0 Media3 source and MIT JNI components retain their notices.
+
+## 2026-12-13 follow-up: dependency boundary and existing recovery behavior
+
+### Media3 Transformer/Muxer dependency result
+
+- Added explicit media3-transformer and media3-muxer aliases at the public 1.11.0-alpha01 baseline in the version catalog, and explicit app dependencies. The version-force rule deliberately leaves these two coordinates at that public version while keeping the rest of the Media3 group pinned to 1.11.0-alpha01-fongmi.
+- This is justified for existing imports androidx.media3.muxer.WavMuxer, BufferInfo, FileOutputStreamSeekableMuxerOutput, and MuxerException: Media3 1.11 documents the WAV muxer as a dedicated muxer API. Keep these public module dependencies aligned to the fork's 1.11.0-alpha01 base until a compile result proves the exact binary combination.
+- Important limit: the public Transformer artifact does not establish provenance for FongMi's androidx.media3.transformer.AudioClipReader. Global GitHub code search finds the import in FongMi app code, but not a public AndroidX AudioClipReader implementation. The added Transformer artifact must not be described as restoring AudioClipReader.
+- Current CI run 49056925451 for head 108ba1e10ab00943400e64ab4eeb5d5b75082beb remained queued at the latest check; no compile verdict or APK artifact exists yet.
+
+### Upstream build provenance check
+
+- Inspected FongMi/TV commit e31a664b0fe55dcce2a60de711247c4599d6168d, including settings.gradle, app/build.gradle, gradle/libs.versions.toml, and app/libs.
+- Its visible app dependency catalog/build file does not declare the custom Media3 modules; app/libs contains only hook-release.aar and tvbus-release.aar. The app source imports custom Media3/MPV APIs nonetheless.
+- Therefore public FongMi app source is useful for call-site/behavior reference, but is not by itself a complete reproducible dependency lock or proof of a clean public build. Do not claim its source files alone resolve the missing classes.
+
+### Existing LG playback recovery inventory (avoid duplicate implementations)
+
+- Source already has extractor dispatch, cancellation, playback sequence guards, and stale-result rejection.
+- ParseJob already supports JSON, webview and parallel super-parse paths with timeout/cancellation.
+- PlayerEngineFactory selects MPV/Exo and routes selected cases (e.g. SMB, DRM unsupported by MPV, CMG) to Exo.
+- PlayerManager already preserves a playback snapshot and falls back MPV -> Exo for DRM-license acquisition failure exactly once per new media.
+- Exo error policy already recovers behind-live-window and requests URL refresh for bad HTTP status. MPV currently returns fatal for all errors; broader MPV -> Exo fallback is a candidate, but must first be classified/tested so network/source errors do not create misleading duplicate retries.
+- AVBox-style retry work should extend these existing state boundaries rather than introduce a second independent resolver or retry loop.
