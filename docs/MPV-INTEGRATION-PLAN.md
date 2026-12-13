@@ -495,3 +495,30 @@ References:
 - Locked Media3 source and patches: `third_party/media-lock.json`, `scripts/build_media_deps.sh`
 - Native/JNI build: `scripts/build_mpv_native.sh`, `scripts/build_mpv_player_jni.sh`
 - Bridge: `app/src/main/java/androidx/media3/mpvplayer/MpvPlayer.java`, `MpvPlayerConfig.java`
+
+
+## 2.8 Exact LG MPV bridge surface comparison (2026-12-13)
+
+Compared LG's `MpvPlayerEngine.java` call sites with WebHomeTV's `MpvPlayer.java` at immutable commit `0eedf2f806dd569c95c82269945bb8ce30a5d495`.
+
+- LG calls 43 distinct methods on its `MpvPlayer` field. Six are standard Media3 Player lifecycle/state methods inherited through `SimpleBasePlayer` (`addListener`, `removeListener`, `setMediaItem`, `stop`, `release`, `getPlaybackState`).
+- The remaining **37 LG-specific methods have no exact public-method match** in the inspected WebHomeTV bridge. They include:
+  - PCM/audio: `getPlaybackPcmCapture`, `getAudioChannelCount`, `setAudioOutputListener`, `setAudioPassthroughEnabled`.
+  - Subtitle/transcript: `addSubtitle`, `addSubtitleUnselected`, `canAddSubtitle`, `canRetrySubtitleContent`, `getExternalSubtitleUri`, `getSubtitleContentForSelection`, `getSubtitleLiveOutput`, `getSubtitleOffsets`, `getSubtitleSelectionState`, `getSubtitleTrackInfo`, `observeBitmapSubtitleOutput`, `observeSubtitleText`, `retrySubtitleContent`, `resetSecondaryTextTrackSelection`, `setSubtitleContentEnabled`, `setSubtitleOffsets`, `setSubtitleOutputVisibility`, `setSecondaryTextTrackAutoSelectionEnabled`, `setSecondaryTextTrackSelectionOverride`.
+  - Decoder/output/motion: `addMotionInterpolationListener`, `removeMotionInterpolationListener`, `getMotionInterpolationFps`, `isMotionInterpolationSupported`, `isMotionInterpolationUpdatePending`, `getVideoDecoderMode`, `setVideoDecoderMode`, `getPendingVideoOutput`, `setVideoOutput`, `setDolbyVisionOutputPolicy`.
+  - Playback/ISO/runtime policy: `getUntrimmedDurationMs`, `isEndTrimManaged`, `setEndTrimDurationMs`, `setDiscDataSourceFactory`, `setVerboseLoggingEnabled`.
+- WebHomeTV has related but differently shaped features (for example disc-menu listeners/navigation, secondary subtitle selection, subtitle style, audio diagnostics, and video-output handlers). These are not signature-compatible replacements for LG's transcript/PCM/live-output contracts. A method-name match alone would not prove semantic compatibility.
+- The inspected WebHomeTV bridge is 6,345 lines and imports numerous WebHomeTV application classes for cache, ISO sessions, diagnostics, LUT, settings, and file utilities. It must not be copied as a standalone bridge.
+- The separate `MPVLib.java` JNI API is also not equivalent to LG's missing app-level adapter. A viable port requires an LG-owned adapter and an explicit mapping for each required behavior, especially PCM buffer lifecycle, subtitle transcript delivery, selected/unselected subtitle state, end-trim semantics, motion interpolation, and ISO disc navigation.
+
+This source-level comparison confirms the previous decision: WebHomeTV is a strong native/JNI build reference, not a drop-in MPV Java API. No WebHomeTV source or binary was copied.
+
+## 2.9 Five-track checkpoint after source comparison (2026-12-13)
+
+1. **Media3:** the pinned `fish2018/webhtv` Media3 source revision and its checksum-locked patches are a reproducible standard Media3 baseline. They do not replace the separate LG/FongMi private player, subtitle, PCM, HLS timeline, ISO and motion APIs. Continue symbol/signature recovery or implement deliberate LG-owned contracts.
+2. **MPV:** the exact call-site comparison above identifies 37 LG-specific bridge methods without an exact public method-name match in WebHomeTV. Build an adapter plan before porting; preserve the independently installed Runtime APK and compatibility contract.
+3. **FFmpeg/native:** `PrepareRuntimeTask` invokes `MpvNativeLibraries.hostLibraries()` when preparing the MPV Runtime, but `AbiApkPackaging.configureNativeLibraries()` still explicitly notes that main-app MPV AAR verification is temporarily disabled while inputs are unavailable. Thus the verifier code and synthetic ELF tests are not evidence of real AAR/ELF validation. Require real archives for both ABIs before enabling release packaging.
+4. **Multi-source:** `ParseCompletionGate` uses an atomic single-winner gate; its three unit tests cover one-time completion, cancellation-before-late-callback, and success-versus-timeout. `ParseJob` also tracks OkHttp calls, timeout cancellation, executor shutdown, and main-thread WebView cleanup. No production race was reproduced in this pass. Remaining test gap: exercise ParseJob/ParseWebView integration boundaries (stop racing with queued WebView creation, timeout racing with callback, and cancellation while network calls are being registered) rather than changing the resolver flow speculatively.
+5. **Subtitle/APK:** LG's MPV engine depends on the missing PCM capture and subtitle transcript/live-output contracts; WebHomeTV's differently shaped subtitle controls do not satisfy them. The last Android TV CI run still fails at Java compilation, APK upload is skipped, and there is no installable artifact or real-device result.
+
+This is a documentation-only checkpoint. It does not trigger the Android workflow because Markdown files are ignored by the workflow path filter. Do not interpret this commit as a build/test result.
