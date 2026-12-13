@@ -430,3 +430,24 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 - Build a method-level contract table for MpvPlayerEngine and PlayerEngine consumers, separating public Media3 replacement candidates from custom JNI behavior.
 - Continue concurrency work with a small testable Java seam for stale-result publication and terminal parse completion; keep current source implementation unchanged until a failing race is reproduced.
 - Keep PR #1 Draft, preserve the `fongmi` branch, and do not report APK completion without a successful build artifact and inspection.
+
+
+### Runtime module publication path — resolved from upstream source
+- Followed `RuntimeInstaller`, `RuntimeModule`, and `scripts/runtime_catalog.py`. The app reads the runtime catalog URL from manifest metadata; the pinned upstream default catalog base in the publisher is `https://github.com/FongMi/Release/releases/download/module`. The 5.9.3 host-app release is a separate release and is not expected to list runtime module APKs.
+- The catalog publisher consumes finalized APK pairs from `Release/apk`, validates module identity/compatibility ID/version, verifies both ABIs, extracts APK metadata and SHA-256, and publishes versioned APKs plus `catalog.json`. MPV metadata must use compatibility ID `mpv-jni-ffmpeg-shared-v1`, package `com.fongmi.runtime.mpv`, both ABI artifacts, and a host-library digest map containing exactly `libc++_shared.so`.
+- Runtime installation checks package name, compatibility ID, version, ABI/minSdk, file size and SHA-256 before installation; the runtime loader separately validates metadata, host library digest and payload structure. This is a strong integrity boundary and must remain intact in LG.
+- This resolves the earlier apparent mismatch: the four assets in Release tag 5.9.3 are host application APKs; MPV runtime APKs are published under the separate `module` release tag. It does **not** resolve the missing source AAR provenance or supply the host compile-time Media3/JNI bridge.
+
+### TVboxOSC AAR-bearing reference compatibility check
+- Its `prepare_optional_runtimes.py` records SHA-256 for both AAR inputs, but its MPV payload builder extracts only `libmpv.so` and `libplayer.so` from arm64-v8a, writes a different provenance manifest, and explicitly expects C++ plus split FFmpeg libraries from the host.
+- Its MPV runtime Gradle config sets `abiFilters 'arm64-v8a'` only. Its manifest/provenance contract is therefore not the same as FongMi's dual-ABI module catalog contract or LG's current native verifier (which expects unified `libffmpeg.so` linkage and checks both supported ABIs). The binary AARs in that repository are not drop-in compatible even before license/provenance review.
+- Decision strengthened: keep TVboxOSC as a reference for pinning inputs and reproducible staging only. Do not copy either AAR, do not transplant its runtime APK, and do not use its arm64-only native result for LG.
+
+### MPV method-level contract map (from upstream consumers)
+- **Player/lifecycle:** construct configured MpvPlayer, expose Player and DiscMenuController, prepare/set/stop/release, audio channel count, player listeners, and playback log/error behavior.
+- **Native output/config:** decoder mode mapping (AUTO/HARDWARE/FFMPEG), Dolby Vision output policy, audio passthrough changes, GPU Next/Vulkan output toggles, motion interpolation FPS, and rebuild decisions.
+- **Media/data source:** custom DataSourceFactory with headers/auth, progressive ISO cache, concatenated URL to MPV EDL conversion, end-trim/original duration, and disc data-source factory.
+- **Subtitle:** primary/secondary selection and auto-selection, text and bitmap observers with cancellation handles, SubtitleContent/transcript retrieval/retry, external subtitle URI, subtitle offsets/style/visibility, subtitle addition and translated subtitle insertion.
+- **PCM/audio translation:** BufferedPlaybackPcmCapture backed by MPV's PlaybackPcmCapture, status/error mapping, audio-output change notification, and live translation socket integration.
+- **Scripts/effects:** script session lifecycle and status/bindings, player effects, video/audio effect application, and logging listeners.
+- These are actual behavior categories consumed by MpvPlayerEngine/MpvUtil, not speculative desired features. Any LG-owned bridge must provide a documented implementation and tests for the categories it claims to support; unsupported items must be surfaced as explicit capability limits rather than no-op methods.
