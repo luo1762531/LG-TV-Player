@@ -333,3 +333,51 @@ The `third_party/mpv-player-jni` subdirectory carries an MIT license notice, whi
 3. For the real player capabilities, recover the exact contract and implement an LG adapter or explicitly scope a feature-preserving refactor.
 4. Use the exact NextLib r5 lock to verify the current artifact's source/ABI/decoder content, while retaining LG's renderer and Native safety boundaries.
 5. Keep the WebHTV/NewTV2 repositories as GPL-3.0 architecture references only; do not copy their app code into LG.
+
+
+## 14. Parallel implementation pass: 16 KB ELF gate and compatibility candidate review (2026-12-13)
+
+### 14.1 CI and Native ELF validation
+
+A code change is now committed as `1d4cfe39e27a7065a101a54713a85a50e613b064`:
+
+- `MpvNativeLibraries.readSegments` now reads `p_align` for each ELF `PT_LOAD`.
+- It rejects load segments whose alignment is below 16 KB, is not a power of two, or whose `p_offset` and `p_vaddr` are not congruent modulo `p_align`.
+- Synthetic ELF fixtures now declare 16 KB alignment for both ELF32/ARMv7 and ELF64/ARM64.
+- Two negative unit tests cover a 4 KB load alignment and a virtual-address/file-offset mismatch.
+
+GitHub Actions run #39 (`49055039711`) was queued for this code commit when inspected. The previous actual APK build, run #38 (`49047028049`), remains failed at Java compilation; no APK artifact was produced.
+
+Important boundary: these tests validate the ELF parser against synthetic fixtures. `AbiApkPackaging.configureNativeLibraries` still explicitly disables the MPV native AAR verifier because the real licensed AAR inputs are absent. The new check is not evidence that a real MPV/FFmpeg binary has passed 16 KB validation.
+
+### 14.2 Media3 value-contract migration is not yet safe
+
+The GPL-3.0 `ctowl2018/NewTV2` fork has app-owned examples for `DecoderMode`, `SubtitleOffsets`, and `SubtitleSelectionState`. The examples are useful for identifying value semantics, but they are not drop-in compatible with LG:
+
+- LG reads both `primarySelection` and `activeSecondarySelection`, and calls `isActiveSecondary`; the inspected NewTV2 state only models the primary selection.
+- LG's `ExoPlayerEngine` passes decoder mode and subtitle offsets through customized Media3/ExoPlayer methods. Moving imports to an app package alone would leave those engine method signatures unresolved.
+- LG uses `SubtitleContent` for file parsing, translation, subtitle timeline/highlight logic, and MPV loader integration. Returning `UNSUPPORTED` as the reference fork does would remove working product behavior rather than restore the missing implementation.
+
+Decision: do not transplant the reference classes. First recover the engine boundary/API semantics, then introduce an LG-owned compatibility facade with explicit adapters and tests.
+
+### 14.3 NextLib FFmpeg is useful, but its renderer is not a replacement
+
+At the exact locked NextLib source commit `6ff6cf9d0820382b3c233d018c52e4163b09d345`, `NextRenderersFactory` extends stock `DefaultRenderersFactory` and adds FFmpeg audio/video renderers plus a text renderer. `DecoderManager` manages audio/video decoder selection.
+
+LG's `ExoUtil.ExoRenderersFactory`, however, extends the customized `FfmpegMotionRenderersFactory` and retains LG-specific decoder fallback, SurfaceControl frame retention, audio passthrough, Dolby Vision output policy, runtime updates, and subtitle/libass wiring. The locked NextLib tree does not contain LG's `FfmpegMotionRenderersFactory`. Replacing LG's factory with `NextRenderersFactory` would not preserve these contracts.
+
+There is also an unresolved ABI discrepancy to check against the actual published r5 AAR: the lock records ARM64 and ARMv7 outputs, while the inspected NextLib Gradle source lists four ABI filters. Do not claim x86/x86_64 support until the artifact itself is inspected.
+
+### 14.4 MPV JNI and native packaging
+
+The WebHTV MIT-licensed JNI subdirectory exposes a useful low-level API inventory: context create/destroy, surface attach/replace/detach, command/property access, track list, property observers, event callbacks, and log observers.
+
+Its associated loader uses an asset bundle and the order `c++_shared`, renamed FFmpeg libraries (`mv*`/`mw*`), `mpv`, then `player`. LG's Runtime APK contract expects a unified `libffmpeg.so` dependency model and separately checks the host `libc++_shared.so` digest and compatibility ID. The asset loader and library naming are therefore not portable as-is. Keep LG's Runtime loader unchanged until a matching native bundle is built and every ELF dependency/SONAME is checked.
+
+### 14.5 Multi-source extension seam remains application-owned
+
+The existing `Source.Extractor` interface is still the lowest-risk integration point: `fetch(String)`, `match(Uri)`, and optional `stop()`/`exit()`. No new source provider was added in this pass because no candidate has yet passed source-license, URL/header, cancellation, proxy, and TV-focus/lifecycle review. Add a resolver only through this interface, with tests for stale playback generations and cleanup.
+
+### 14.6 Rejected compatibility shortcut
+
+The Apache-2.0 `zhoujck/DIY_TvBox` reference contains a patch that adds no-op runtime setters, and its `FfmpegMotionInterpolationController` always reports unsupported/inactive. Its subtitle loader can parse external subtitle files, but its transcript session explicitly returns null for the playable transcript path. These are useful diagnostic examples of partial compatibility shims, not acceptable substitutes for LG's advertised playback features. Do not adopt them as a way to make the build green.
