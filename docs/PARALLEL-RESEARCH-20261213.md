@@ -1072,3 +1072,28 @@ This section was checked against the current branch ref after the previous check
 
 - No production code was changed in this audit. No binary/AAR was downloaded or copied.
 - The next safe implementation slice is testability around Source/ParseJob lifecycle and a standalone MPV bridge feasibility build; Media3 API restoration remains gated on exact API provenance. Keep Exo as active fallback and preserve the unified FFmpeg Runtime contract until a complete, tested migration is justified.
+
+
+## 2026-12-13 follow-up: five-track continuation pass
+
+### CI evidence, tied to the exact tested commit
+
+- Re-fetched Run #70 (`49118505252`), job `151094271368`. The runner checked out code SHA `93f0a94cd9b25e49412052b422f901c49baa5bad`.
+- BuildSrc native-verifier tests and the CatVod unit-test step completed successfully. The dependency/classpath diagnostics and duplicate-class gate also completed successfully.
+- The app then failed at `:app:compileLeanbackDebugJavaWithJavac`. The log confirms missing custom API groups including `DecoderMode`, `DiscMenuController`, `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `SubtitleTrackInfo.LiveOutput`, `HlsPlaybackTimeline`, `IsoDiscPreparation`, `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `AudioClipReader`, and the `androidx.media3.mpvplayer` / FFmpeg decoder packages.
+- MPV input diagnostics still report both expected AARs and the three Java/JNI entry points missing. The workflow ends with BUILD FAILED; no APK upload or artifact exists.
+- This run validates the synthetic verifier and dependency checks only. It does not validate a real native archive, MPV runtime, install, or playback.
+
+### Five workstreams — current next actions
+
+1. **Media3 API recovery:** the failure is not a missing standard Media3 coordinate. The application directly calls behavior-bearing FongMi/LG contracts, including subtitle transcript/bitmap output, disc navigation, decoder policy, HLS/ISO timelines and PCM capture. Keep empty stubs and feature downgrades prohibited. Continue API-by-API provenance and signature mapping; if no compatible source is available, isolate a planned LG-owned compatibility layer before touching the Exo/MPV call sites.
+2. **MPV Runtime:** `runtime/src/main` contains only the manifest; `runtime/build.gradle` still expects `lib-mpvplayer-release.aar` and `lib-decoder-ffmpeg-release.aar`. The Runtime loader contract remains `mpv-jni-ffmpeg-shared-v1`. Next: a standalone LG-owned bridge feasibility build with a method-by-method contract matrix; do not copy the WebHomeTV bridge wholesale or replace the external Runtime model.
+3. **FFmpeg/native:** the current verifier deliberately requires unified `libffmpeg.so` and rejects split FFmpeg dependencies, including renamed split libraries. Run #70's synthetic ELF tests passed, including ABI, SONAME/DT_NEEDED and 16-KiB alignment cases. Real AARs are absent, so real ARM64/ARM32 ELF checks remain blocked; do not enable packaging by weakening the verifier.
+4. **Multi-source lifecycle:** reviewed `ParseJob`, `ParseWebView`, `CancellationRegistry`, and `PlaybackGeneration`. The queued WebView creation and cleanup both run through the main-thread post queue; the completion gate is checked before creation, and child creation checks stopped/load-failed/callback state. The cancellation registry closes the register-after-cancel gap. `CancellationRegistryTest` already exercises the registration/cancel race for 200 iterations; `ParseCompletionGateTest` covers single-winner success/timeout. Remaining gap is Android integration coverage for WebView creation-vs-stop, renderer-gone cleanup, and nested-child completion; no reproducible race was established in this review.
+5. **Subtitle/audio + APK delivery:** MPV engine call sites confirm that subtitle transcript/bitmap/live-output and timestamped PCM capture are actively consumed, not dead imports. Preserve buffer timing, track selection, generation and backpressure semantics. The APK remains blocked at Java compilation, before native packaging or device tests.
+
+### Change boundary
+
+- This pass is an audit/checkpoint only. No production Java/Kotlin, Gradle, AAR, JNI or FFmpeg payload was changed.
+- The tested code SHA above is distinct from later Markdown-only branch-head commits; do not attribute Run #70 to a documentation-only commit.
+- PR #1 remains open and Draft. The original `fongmi` branch remains untouched. No APK or installable artifact is claimed.
