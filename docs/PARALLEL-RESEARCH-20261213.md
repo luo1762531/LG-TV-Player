@@ -462,3 +462,38 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 ### Current action boundary
 - Docs-only research updates on `repair/rtmp-classpath-fix`; latest commit `78a9a5e10e9ea71ef07ce8027a5f5a9d2e35b76d` followed by this checkpoint update. GitHub reports no workflow run for the docs-only commit, consistent with Markdown path filtering.
 - PR #1 remains Open/Draft/unmerged. Do not merge, do not touch `fongmi`, and do not claim an APK. Production code remains unchanged in this pass because the available MPV binary reference is incompatible and upstream explicitly does not publish the private source.
+
+
+## 2026-12-13 five-track implementation checkpoint (ELF guard + consumer contracts)
+
+### Track 1 — Media3/API ownership clarified from LG call sites
+- Re-read the current `PlayerEngine`, `ExoPlayerEngine`, `ExoPlayerSession`, `ExoSubtitleController`, `MpvPlayerEngine`, and `PlayerManager` consumers. The shared contract spans both engines: decoder-mode settings, disc menu state/controller, Dolby Vision policy, subtitle offsets/selection/content, subtitle track metadata/live output, and track-selection restoration.
+- Exo-only extensions are a distinct dependency boundary: `DecoderManager`, `FfmpegMotionInterpolationController`, `IsoDiscPreparation`, `IsoNavigationPlayerController`, `EndTrimMediaSource`, `SubtitleTranscriptSession`, and libass subtitle rendering. They cannot be satisfied by a MPV AAR alone.
+- Do not recreate classes in `androidx.media3.*` while retaining binaries compiled against the private package signatures. A future LG-owned migration must move ownership deliberately and adapt both engines; current production sources were not mass-renamed in this checkpoint.
+
+### Track 2 — MPV/JNI boundary confirmed
+- `MpvUtil.buildPlayer()` constructs `MpvPlayer` with a custom DataSourceFactory, Android/video options, TLS CA asset, subtitle loader, track-selection parameters, and runtime loading delegated through LG's existing `RuntimeModule.MPV` flow.
+- `MpvPlayerEngine` additionally expects the bridge to implement subtitle transcript/content retry, primary/secondary subtitle state and live output, PCM capture, decoder mode, audio passthrough, Dolby Vision policy, GPU Next/Vulkan output changes, motion interpolation, disc menu, EDL and end-trim behavior, player scripts/effects, and audio-output callbacks.
+- WebHomeTV's MIT-noticed JNI subdirectory is only a low-level JNI reference; its app player depends on a large app service graph and loads split FFmpeg libraries from app assets. It cannot be copied wholesale or loaded through LG's RuntimeModule without a dedicated adapter. No WebHomeTV/TVboxOSC binary or source file was imported.
+
+### Track 3 — Native verifier hardening implemented
+- Updated `buildSrc/.../MpvNativeLibraries.groovy`: `readDynamic()` now rejects a second `DT_SONAME` tag rather than silently accepting the last value. A malformed or ambiguous ELF SONAME can no longer pass the filename/SONAME match check.
+- Added `rejectsDuplicateSonameEntries` to `MpvNativeLibrariesTest.groovy` using the existing ARM64 synthetic ELF fixture. This supplements the existing ELF32/ELF64 SONAME, DT_NEEDED, 16-KiB PT_LOAD alignment, path-based dependency, and split-FFmpeg tests.
+- Commits: parser `876a16f05a4f402d09656c6e4c1ffd5cb49e81b9`; regression test `8ed54b97d4598188b594e467565a4f12db913581`.
+- Evidence limit: these tests validate the parser and fixture behavior only. No real MPV/FFmpeg AAR is available, so no real binary's SONAME, DT_NEEDED, ABI or 16-KiB alignment has been certified.
+
+### Track 4 — Source/Parse cancellation behavior rechecked
+- `Source.fetch()` creates a generation token before resolving/fetching, validates resolved episodes and proxy routing, and rejects publication if a newer playback generation or interruption supersedes it. `prepareVodPlayback()` and `stop()` invalidate the token and stop/cancel extractors; active-operation accounting gates delayed extractor exit.
+- `ParseJob` has a one-shot `ParseCompletionGate`, a scheduled timeout, tracked OkHttp calls, cancellation of both executor pools, and main-thread WebView creation/cleanup. WebView additions and cleanup are serialized through `App.post`; late callbacks are blocked by the completion gate.
+- Existing pure-Java tests already cover monotonic supersession, stop invalidation, one-shot completion, cancellation-before-late-success, and success-vs-timeout race. No new Android orchestration test was added because these paths depend on Android/WebView and a fake would not prove main-thread lifecycle behavior. The next safe test seam should isolate only generation-bound result publication or a small injected WebView scheduler, with a reproducible failing interleaving first.
+
+### Track 5 — Subtitle/audio/HLS/ISO contracts clarified
+- Exo subtitles are not just a text parser: `ExoPlayerSession` owns `SubtitleTranscriptSession`, `LibassPlaybackSession`, `LibassSubtitleController`, secondary-text selection/output, and `SubtitleFileContent` loading. `ExoPlayerEngine` exposes track info/live output, text/bitmap observers, external subtitle lookup, sideloaded subtitles and translated subtitle insertion. Preserve transcript and bitmap paths.
+- Live audio translation uses `AudioPcmSource`/stream and `PlaybackPcmCapture` status semantics (AVAILABLE, PENDING, PASSTHROUGH, TUNNELING, NATIVE_CAPTURE_UNAVAILABLE, UNSUPPORTED_OUTPUT); both Exo and MPV wrap engine-specific capture providers. A generic audio player interface is not sufficient without timestamped PCM, stream lifecycle and output-state behavior.
+- Prefetched audio translation specifically uses `AudioClipReader`, `HlsPlaybackTimeline.canRead()`, and Matroska `CueIndex`; it rejects live/non-seekable/concatenated cases and MPV external-audio tracks. `TimeshiftPlayback` separately depends on `TimeshiftTimeline` and asynchronous seek resolution. HLS, Matroska cue indexing, timeshift, and ISO disc navigation are distinct timeline/source contracts, not interchangeable placeholders.
+- ISO playback is explicitly routed through `IsoDiscPreparation` and `IsoNavigationPlayerController`; preload/end-trim behavior changes when ISO navigation is active. A feature-preserving compatibility plan must separately validate ISO preparation/navigation, HLS prefetch timeline, Matroska cue index and timeshift.
+
+### CI state for this checkpoint
+- Android workflow Run #48, ID `49094370571`, started for code/test commit `8ed54b97d4598188b594e467565a4f12db913581`; it was observed in progress during this checkpoint. BuildSrc unit tests and app compilation have not yet been confirmed by this run.
+- The preceding code commit `d29c65e6ea429a8762154fa05750b76f83c52cee` corresponds to Run #44 and failed at app compilation. Documentation-only commits remain excluded by `paths-ignore: '**/*.md'`.
+- PR #1 remains Open/Draft/unmerged. `fongmi` remains untouched. No APK artifact is confirmed.
