@@ -276,3 +276,60 @@ The current `MpvPlayerEngine` calls the missing player surface for playback life
 This confirms that the missing MPV API is not merely a thin play/pause JNI wrapper. The adapter must either implement these capabilities with verified behavior or the app must explicitly refactor each consumer and retain a documented feature matrix. No compile-only stub or no-op method is acceptable.
 
 Decision for the next implementation pass: first recover/replace the shared Media3 API ownership layer; in parallel, keep the MPV bridge and source extractor contracts independently specified. Do not replace the renderer factory, native loader, or source registry while the build is blocked on missing APIs.
+
+
+## 13. Exact Media3 source and compatibility-fork audit (2026-12-13)
+
+### 13.1 Recoverable FongMi Media3 source commit
+
+A public WebHTV lock identifies an exact source revision for the same Media3 coordinate used by LG:
+
+- Repository: `https://github.com/webhtv/webhtv`
+- Commit: `e3e922d5c01bc0b564849940fe589daf37360d15`
+- Commit message: `Complete FongMi Media3 1.11 migration`
+- Version: `1.11.0-alpha01-fongmi`
+- The source tree includes the normal Media3 module graph, including `decoder_ffmpeg`, `muxer`, `transformer`, and the standard common/exoplayer/datasource/extractor modules.
+- The corresponding WebHTV build recipe publishes the standard Media3 modules into a local Maven repository and locks 19 downstream patches/artifact overrides.
+
+Important negative result: searching this exact Media3 source commit/tree did not find the missing FongMi app-facing APIs reported by LG's CI, including `DecoderMode`, `SubtitleContent`, `SubtitleOffsets`, `DiscMenuController`, `HlsPlaybackTimeline`, `IsoDiscPreparation`, `SubtitleTrackInfo`, `DecoderManager`, and `FfmpegMotionRenderersFactory`. The source commit is therefore a reproducible source/build baseline, but rebuilding it alone will not resolve LG's current private-API compile errors. Do not spend another cycle rebuilding the same standard modules expecting those symbols to appear.
+
+### 13.2 Exact NextLib r5 source/build lock is available
+
+The same public lock records the exact customized NextLib version currently referenced by LG:
+
+- Upstream: `anilbeesetti/nextlib`
+- Branch: `release/1.10.0-0.12.1`
+- Commit: `6ff6cf9d0820382b3c233d018c52e4163b09d345`
+- Artifact: `1.10.0-0.12.1-fongmi-softload-av3a-avs3-ffmpeg901-r5`
+- FFmpeg: FongMi FFmpeg 9.0.1, commit `177f090e0503b7e013922ca903bde14b1c375f18`
+- Native build: NDK `28.2.13676358`, CMake `3.22.1`, `arm64-v8a` and `armeabi-v7a`.
+- The locked build applies soft-load-shedding, AV3A, APE and AVS3 patches and verifies expected decoder markers in both ABI outputs before publishing the AAR.
+
+This gives us a precise reproducibility/verification reference for the already-declared r5 artifact. It does not justify replacing LG's current renderer factory or bypassing LG's own runtime/ELF checks. The reference project is GPL-3.0; do not copy its application code or patches into LG without a deliberate license review.
+
+### 13.3 App-owned compatibility types are a viable *partial* fallback
+
+A separate GPL-3.0 FongMi-derived fork, `ctowl2018/NewTV2`, demonstrates moving simple value contracts out of private `androidx.media3.*` packages into an app-owned `com.fongmi.android.tv.player.compat` package. Its inspected examples include:
+
+- `DecoderMode`: a value enum with AUTO/HARDWARE/SOFTWARE/FFMPEG.
+- `SubtitleOffsets`: an immutable primary/secondary millisecond value object.
+- `SubtitleSelectionState`: a read-only projection of the selected subtitle track.
+- `SubtitleContent`: explicitly degraded to UNSUPPORTED because its former transcript implementation depended on private Media3/libass code.
+
+This confirms that some missing types are ordinary app-level contracts and can be independently reimplemented under an LG-owned package, then migrated through their callers. It does **not** solve the playback engines or preserve all functionality: the inspected fork intentionally drops subtitle transcript support and does not provide the missing ISO navigation, HLS timeline, custom FFmpeg motion renderer, or the full private MPV API. Do not import this GPL-3.0 implementation or replace the current player with it wholesale.
+
+### 13.4 MPV Java/native package is not a drop-in
+
+The inspected WebHTV MPV Java player is 6,684 lines and imports many WebHTV-specific services (cache, diagnostics, playback recovery, ISO session, settings, LUT, and policy classes). It is useful for identifying lifecycle and callback responsibilities, but not portable as a single class.
+
+Its MPV loader extracts a ten-library bundle from app assets and loads `libc++_shared`, renamed FFmpeg components (`libmv*`/`libmw*`), `libmpv`, and `libplayer` in a fixed order. LG currently owns a separate Runtime APK loader with compatibility/hash checks and a different native validation contract. The candidate's README and validator also expose multiple native packaging generations; do not adopt its asset list or renamed-library scheme without reconciling every ELF `SONAME`, `DT_NEEDED`, ABI, and Runtime metadata entry.
+
+The `third_party/mpv-player-jni` subdirectory carries an MIT license notice, which is a separately reviewable low-level JNI reference. Preserve its license if any implementation is ever independently adapted. The app-level MPV player remains GPL-3.0 project code and is not a copy candidate.
+
+### 13.5 Revised implementation priority
+
+1. Split missing symbols into (a) app-owned value contracts, (b) real player capabilities, and (c) native/renderer integrations.
+2. Independently implement only value contracts whose semantics are fully understood, under an LG-owned package; do not replace transcript/PCM/ISO behavior with no-op or UNSUPPORTED placeholders.
+3. For the real player capabilities, recover the exact contract and implement an LG adapter or explicitly scope a feature-preserving refactor.
+4. Use the exact NextLib r5 lock to verify the current artifact's source/ABI/decoder content, while retaining LG's renderer and Native safety boundaries.
+5. Keep the WebHTV/NewTV2 repositories as GPL-3.0 architecture references only; do not copy their app code into LG.
