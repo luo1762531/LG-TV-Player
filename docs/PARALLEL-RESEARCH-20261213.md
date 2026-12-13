@@ -779,3 +779,12 @@ No production source, Gradle dependency, binary, Runtime payload, or original `f
 - PR #1 remains Draft and unmerged.
 - No production branch or FongMi upstream branch was modified.
 - Next implementation gate: establish the exact Media3/FongMi artifact provenance and MPV runtime input provenance before making a dependency or native binary change.
+
+
+### CI #67 hard evidence: MPV inputs are absent, not merely incompatible
+
+- The job's own inventory lists only `app/libs/hook-release.aar` and `app/libs/tvbus-release.aar`.
+- Both Runtime-required archives are explicitly missing: `app/libs/lib-mpvplayer-release.aar` and `app/libs/lib-decoder-ffmpeg-release.aar`.
+- The expected Java/JNI entry points are also absent from the checkout: `androidx/media3/mpvplayer/MpvPlayer.java`, `MpvPlayerConfig.java`, and `is/xyz/mpv/MPVLib.java`.
+- Therefore MPV cannot be repaired by changing an import or a Maven coordinate alone. The build is missing the bridge's Java API and both native/runtime AAR inputs. Continue with the documented source/build provenance investigation; no guessed AAR is acceptable.
+- The Media3 dependency gate confirms the baseline modules resolve, but javac then fails on FongMi extension symbols. This separates the issue into (a) standard Media3 modules present and (b) custom FongMi extensions missing. The latter remains the compile blocker.
