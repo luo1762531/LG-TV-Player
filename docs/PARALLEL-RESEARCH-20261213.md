@@ -1032,3 +1032,43 @@ Decision: keep Exo as the active engine. Continue to model two MPV integration o
 
 - This checkpoint adds research evidence only. No production Java/Kotlin, Gradle dependency, AAR, JNI binary or FFmpeg payload changed.
 - PR #1 remains Draft and unmerged. The upstream `fongmi` branch remains untouched. No APK artifact exists for Run #70.
+
+
+## 2026-12-13 follow-up: source-level integration audit
+
+This section was checked against the current branch ref after the previous checkpoint.
+
+### Repository/CI identity correction
+
+- Current branch ref resolves to `7b438c3e71933bf630b76b26cb464d7b8c4119fc`.
+- Run #70 (`49118505252`) is still a failed push run whose recorded tested head is `93f0a94cd9b25e49412052b422f901c49baa5bad`; do not attribute its result to the documentation-only `7b438c3` commit as if that commit had been rebuilt.
+- PR #1 was re-queried and remains open + Draft. No merge or base-branch change was made.
+
+### Five-track source audit
+
+1. **Media3 private API boundary**
+   - The current application sources directly import and call the missing MPV, subtitle, disc, playback-settings, FFmpeg motion, ISO/HLS and PCM contracts; these are not incidental unused imports.
+   - The existing MPV engine adapter delegates behavior such as subtitle-content retrieval, offsets, transcript support, secondary text-track selection and retries to the custom Player API. Therefore a compile-only stub or no-op replacement would remove real functionality. Keep the adapter blocked until a matching source/API revision or a complete LG-owned adapter is available.
+
+2. **MPV Runtime**
+   - `RuntimeModule.MPV` declares `libplayer.so` as its native entry library and compatibility ID `mpv-jni-ffmpeg-shared-v1`.
+   - `runtime/build.gradle` still consumes external `app/libs/lib-mpvplayer-release.aar` and `app/libs/lib-decoder-ffmpeg-release.aar`; `runtime/src/main` contains only the Android manifest (no MPV JNI implementation).
+   - This confirms the Runtime packaging shell exists, but the native bridge itself has not been authored in this repository. Keep the shell/loader intact and build a separately testable bridge before connecting it.
+
+3. **FFmpeg native contract**
+   - `MpvNativeLibrariesTest.rejectsSplitFfmpegDependencies` explicitly rejects a `libplayer.so` dependency set containing both unified `libffmpeg.so` and split `libavcodec.so`.
+   - Consequently the Weebox split-library pipeline cannot be placed into the current Runtime contract unchanged. It remains a reference for LGPL build checks, source archives, ABI manifests, dependency closure and 16 KB alignment—not an accepted payload. A topology migration would require changing the verifier, compatibility ID, loader and both ABI test fixtures together.
+
+4. **Multi-source cancellation**
+   - `Source.fetch` uses a monotonically increasing playback generation; a newer playback request or `stop/prepareVodPlayback` invalidates older work, and `completePlayback` rejects stale generations before publishing.
+   - `ParseJob` has a single-terminal-result gate, a cancellable OkHttp call registry, executor shutdown, and main-thread WebView cleanup. Existing pure-Java tests cover the generation/completion primitives.
+   - The repository has no `app/src/test` or `app/src/androidTest` suite. Current tests validate primitives, not full Source/ParseJob/WebView integration. Next tests should target stale completion and WebView creation-vs-stop ordering through injectable seams; do not rewrite the resolver.
+
+5. **Subtitle/audio**
+   - The MPV adapter calls custom subtitle APIs for text/bitmap content, track selection, offsets, retry and secondary subtitle behavior. These call sites confirm the missing API group is behavior-bearing.
+   - PCM timestamp/capture contracts remain unresolved; do not replace them with a basic audio tap that loses timestamps, period/generation identity or backpressure.
+
+### Implementation boundary
+
+- No production code was changed in this audit. No binary/AAR was downloaded or copied.
+- The next safe implementation slice is testability around Source/ParseJob lifecycle and a standalone MPV bridge feasibility build; Media3 API restoration remains gated on exact API provenance. Keep Exo as active fallback and preserve the unified FFmpeg Runtime contract until a complete, tested migration is justified.
