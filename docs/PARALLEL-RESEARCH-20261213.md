@@ -672,3 +672,34 @@ No production source, binary, dependency version, runtime packaging rule or orig
 3. Trace each missing API to its actual call sites and binary/source provenance. Separate pure app-owned value/contracts from Media3 internal extension points; only move contracts into an LG-owned namespace where all consumers can be adapted without changing behavior.
 4. Prioritize a real Exo compile path as well as MPV: restoring only MPV bridge classes cannot fix common PlayerManager/Exo compilation.
 5. Continue MPV lifecycle design, native Runtime provenance/ABI verification, timestamped PCM and subtitle behavior, and parser WebView lifecycle tests independently. No APK is available until a subsequent full compile and packaging pass succeeds.
+
+## Additional MPV/FFmpeg AAR candidate provenance — 2026-12-13
+
+### Candidate A: kukuqi666/TVboxOSC
+
+- Immutable commit inspected: `793e60e6b4f1fb607f728909e8c410eccfdeb736` (v3.1.2 sync metadata commit).
+- Repository declares AGPL-3.0; this is not automatically interchangeable with LG's GPL-3.0 licensing. Do not copy its binaries or source into LG without a separate license/notice and compatibility review.
+- Its tree actually contains:
+  - `engine/core/libs/lib-mpvplayer-release.aar`: 14,669,818 bytes; Git blob `5747b13b68203afd59d9e8a5556d55f68a1a15b0`.
+  - `engine/core/libs/lib-decoder-ffmpeg-release.aar`: 23,417,470 bytes; Git blob `d5ec37f244cc20e71aa53019c62c848620a162c8`.
+- Its build pins a runtime ID from SHA-256 of both AAR byte streams, demonstrating paired-artifact identity is part of its build contract. The Git blob IDs above are not SHA-256 archive digests; LG has not independently downloaded or hashed these AAR bytes.
+- Its app-owned MPV adapter is strongly simplified relative to LG. It exposes ordinary player lifecycle, audio channel count, manual secondary text subtitle selection, and a subtitle insertion helper. The source explicitly rejects interactive Blu-ray menu playback and offers main-title/chapters as fallback. It is therefore not a feature-preserving replacement for LG's `MpvPlayerEngine`.
+- README release notes describe MPV secondary subtitles and Exo dual text/ASS bitmap subtitles, while interactive Blu-ray menu support remains pending. This does not establish LG's timestamped PCM capture, Dolby Vision policy, end-trim, disc menu or full subtitle transcript/live-output contracts.
+- Verdict: useful as a paired AAR provenance lead and simplified adapter comparison, but not an import candidate until AGPL obligations, full AAR byte hashes, class/API surface, both ABI ELF metadata, JNI exports, 16 KiB alignment and runtime smoke tests are independently checked.
+
+### Candidate B: ctowl2018/NewTV2
+
+- Immutable commit inspected: `350d6301e18c5a695d6bcc134859635b60882e2c`; repository declares GPL-3.0, which is closer to LG's project license family than Candidate A but still requires file-level notices and provenance review.
+- Its tree contains `app/libs/lib-mpvplayer-release.aar` (15,032,957 bytes; Git blob `eb094889a52517482669777fb88cdd5385bc462c`) and `app/libs/lib-decoder-ffmpeg-release.aar` (27,831,856 bytes; Git blob `a57af349ae9c39b1c2fd71b481e7d38efd61ce40`). These are different byte objects and sizes from Candidate A; do not assume interchangeability or common ABI/API.
+- Its README explicitly says the project removes the second playback engine and dual subtitles, as well as live TV and mobile build support. The presence of AAR files in its tree does not prove those features are wired into the shipped app or suitable for LG.
+- Verdict: a GPL-3.0 paired-binary lead only; its documented product direction deliberately removes capabilities LG wants to retain. No binaries have been imported or independently inspected.
+
+### Five-track implications
+
+1. **Media3 contracts:** the public `FongMi/media` release tree was checked recursively and contains no source paths for LG's private symbols such as `PlaybackPcmCapture`, `DecoderMode`, `SubtitleContent`, or `HlsPlaybackTimeline`. This reinforces that a public Media3 fork URL alone is insufficient; these contracts must be traced to the exact private/prebuilt artifacts or reconstructed from source with behavior tests.
+2. **MPV:** Candidate A's adapter is a reference for a smaller lifecycle/secondary-subtitle implementation, not a drop-in LG engine. Preserve LG's disc/PCM/output/EDL requirements in the compatibility matrix.
+3. **FFmpeg/native:** both candidates have paired MPV and FFmpeg AARs committed, but no real ELF/SONAME/DT_NEEDED/JNI/16 KiB verification has been performed. Git blob SHA-1 identifiers are provenance metadata, not archive SHA-256 validation.
+4. **Multi-source:** no parser production changes were made in this candidate audit; CancellationRegistry tests remain green from Run #63, while Android WebView integration tests remain outstanding.
+5. **Subtitles/APK:** Candidate A reports secondary MPV subtitles and Exo dual/ASS subtitle support but still lacks verified LG PCM capture; Candidate B explicitly trims dual subtitles and the second engine. Neither resolves the current LG Java compile blockers. No APK was produced.
+
+No production code, dependency declaration, native library, binary asset, or original `fongmi` branch was changed in this candidate audit.
