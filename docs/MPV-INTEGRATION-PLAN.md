@@ -1,0 +1,59 @@
+# MPV Integration: Verified Porting Plan
+
+This document records repository facts verified on branch `repair/rtmp-classpath-fix`.
+It is a planning and compatibility contract, not a claim that MPV currently builds.
+
+## 1. Current repository facts
+
+- `app/libs` currently contains `hook-release.aar` and `tvbus-release.aar`; it does not contain `lib-mpvplayer-release.aar` or `lib-decoder-ffmpeg-release.aar`.
+- `app/build.gradle` imports all local AARs from `app/libs`.
+- `runtime/build.gradle` uses `app/libs/lib-mpvplayer-release.aar` as the MPV runtime input archive and `app/libs/lib-decoder-ffmpeg-release.aar` as the FFmpeg payload input.
+- `App.java` configures `MpvLibrary.setLibraryLoader(MpvUtil::loadRuntime)`.
+- `MpvUtil.loadRuntime()` delegates to the existing `RuntimeModule.MPV` installation, restart-check, and load flow.
+- `RuntimeModule.MPV` expects the native payload `libmpv.so` and `libplayer.so`, and uses a compatibility ID plus host `libc++_shared.so` digest validation. Preserve these checks; do not weaken them to make a build pass.
+- `MpvPlayerEngine` depends on a broad custom player surface: track and subtitle observation, subtitle loading and retry, PCM capture, audio output, decoder mode, video output toggles, disc menu, motion interpolation, and playback trimming.
+
+## 2. Confirmed build blockers
+
+The previous GitHub Actions compile log contains missing packages and symbols from more than one layer:
+
+1. Custom Media3/FongMi API surface, including `DecoderMode`, `DiscMenuController`, `DolbyVisionOutputPolicy`, `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `SubtitleTrackInfo`, `AudioPcmSource`, and `TimedPcmBuffer`.
+2. MPV player API surface under `androidx.media3.mpvplayer`, including `MpvPlayer`, `MpvPlayerConfig`, and related options/loader classes.
+3. Additional Media3 modules/packages referenced by the app, including decoder FFmpeg, ISO playback, transformer, and muxer.
+
+Therefore, restoring only the two MPV AARs is not a complete solution. Likewise, switching to ordinary upstream Media3 artifacts alone does not provide the custom API surface.
+
+## 3. Porting boundaries
+
+### Keep LG-owned integration
+
+- Keep `PlayerEngine` as the engine abstraction.
+- Keep `RuntimeModule.MPV` as the separately installed native runtime manager.
+- Keep the runtime compatibility ID, ABI checks, payload hashes, and host C++ runtime verification.
+- Keep LG's player settings, data-source/cache wiring, subtitle preferences, scripts, and user-facing controls.
+
+### Rebuild as an independently maintained adapter
+
+Create an LG-owned MPV adapter around a license-compatible MPV JNI implementation. It must load the runtime libraries through the existing LG runtime loader rather than assuming that native libraries are packaged in the main APK assets.
+
+Do not copy WebHTV app-level player classes wholesale: their constructor/configuration model differs from LG's builder/configuration calls, and their app-side dependencies need to be audited individually. Preserve the relevant upstream license and copyright notices for every reused source file.
+
+## 4. Recommended implementation order
+
+1. **Native loading spike:** implement and test only the Java/JNI loading boundary. Verify both supported ABIs and all ELF dependencies before wiring a player UI.
+2. **Minimal player adapter:** expose create, prepare, play/pause, seek, track listing, and release through LG's `PlayerEngine` boundary.
+3. **Network/data-source integration:** adapt LG's existing OkHttp/cache/proxy pipeline and verify HLS, DASH, direct HTTP, and RTMP independently.
+4. **Subtitle and audio capabilities:** add text/bitmap subtitles, external subtitle loading, audio track selection, PCM capture, and translation hooks in separate testable increments.
+5. **Advanced output features:** add decoder policy, Dolby Vision policy, Vulkan/GPU-next, motion interpolation, disc menus, and end trimming only after baseline playback is stable.
+
+## 5. CI acceptance gates
+
+- Report whether both MPV AAR inputs exist and list the expected classes if present.
+- Build the app's ordinary Media3 classpath independently from MPV native packaging.
+- For each ABI, inspect ELF machine type, SONAME, and DT_NEEDED for `libmpv.so`, `libplayer.so`, FFmpeg dependencies, and `libc++_shared.so`.
+- Run a minimal playback smoke test before enabling advanced MPV features.
+- Do not publish an APK as a working MPV build until the runtime installation, native load, playback, and release paths have all passed.
+
+## 6. Current status
+
+The current branch has CI diagnostics for missing MPV artifacts and Media3 classpath inspection. The MPV player adapter itself has not yet been replaced or implemented. This is intentional: the current code relies on absent APIs, and a partial stub would conceal compile/runtime failures rather than solve them.
