@@ -73,6 +73,12 @@ class MpvNativeLibraries {
         int stride = Short.toUnsignedInt(data.getShort(wide ? 54 : 42))
         int count = Short.toUnsignedInt(data.getShort(wide ? 56 : 44))
         if (stride < (wide ? 56 : 32) || count == 0) throw new GradleException('Invalid ELF program headers')
+        // Validate the complete table before calculating individual header offsets.
+        // This prevents a malformed e_phoff/count pair from overflowing during iteration.
+        long tableSize = (long) count * stride
+        if (headers < 0 || headers > size || tableSize > size - headers) {
+            throw new GradleException('Invalid ELF program header table')
+        }
         def loads = []
         def dynamic = null
         for (int index = 0; index < count; index++) {
@@ -100,7 +106,14 @@ class MpvNativeLibraries {
         }
         if (loads.isEmpty()) throw new GradleException('Missing ELF PT_LOAD segment')
         if (dynamic == null) throw new GradleException('Missing ELF dynamic segment')
-        return [loads: loads, dynamic: [start: offset(dynamic.start, dynamic.length, size), length: dynamic.length]]
+        offset(dynamic.start, dynamic.length, size)
+        boolean mappedDynamic = loads.any { segment ->
+            dynamic.start >= segment.start &&
+                    dynamic.start - segment.start <= segment.length &&
+                    dynamic.length <= segment.length - (dynamic.start - segment.start)
+        }
+        if (!mappedDynamic) throw new GradleException('ELF PT_DYNAMIC is not mapped by PT_LOAD')
+        return [loads: loads, dynamic: [start: (int) dynamic.start, length: dynamic.length]]
     }
 
     static String soname(byte[] bytes, String abi) {
