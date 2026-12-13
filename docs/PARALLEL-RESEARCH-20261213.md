@@ -903,3 +903,40 @@ No production source, Gradle dependency, binary, Runtime payload, or original `f
 - The compiler emitted 301 error lines, including unresolved symbol families: `DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, `DiscMenuState`, `PlaybackSettings`, `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `TrackSelectionRestorer`, `FfmpegMotionInterpolationController`, `HlsPlaybackTimeline`, `IsoDiscPreparation`, `SubtitleTrackInfo`, `MpvPlayer`, `AudioClipReader`, `TimeshiftTimeline`, `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `Pcm16MonoConverter`, `MatroskaSubtitleFileReader`, `CueIndex`, `DefaultSubtitleContentLoader`, and `MpvSubtitleContentLoader`.
 - This confirms that dependency resolution is not the blocker: the compile classpath resolves the expected published Media3 modules, but the app's private extension APIs and MPV bridge are absent. The alternate TVboxOSC AAR candidate does not remove that conclusion.
 - Do not attempt to fix these errors by adding empty classes. Next implementation work must be grouped by actual behavior: standard Media3-compatible features first, then LG-owned contracts for subtitles/timeshift/PCM and MPV only after its runtime and license strategy is fixed.
+
+
+## 2026-12-13 follow-up: compile-error grouping and parser generation fix
+
+### API provenance / implementation groups
+
+The current source and compiler diagnostics group into five independent API families. These are not missing Maven coordinates; the locked artifact hashes and classpath resolution were already verified.
+
+| Group | Missing API families | Current app dependency | Safe implementation direction |
+|---|---|---|---|
+| Playback controls | `DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController/State`, `PlaybackSettings`, `VideoOutputOption`, `AudioPassthroughChange` | PlayerEngine, PlayerManager, ExoPlayerSession, MpvPlayerEngine | First map standard Player/TrackSelection APIs; keep hardware decoder and Dolby policy as explicit LG adapter capability, not fake enum aliases. |
+| Subtitle model/output | `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `SubtitleTrackInfo.LiveOutput`, `SubtitleTrackInfo`, transcript/live-output observers | PlayerEngine, ExoSubtitleController, PlayerManager, subtitle translation/OCR | Introduce LG-owned immutable subtitle models and Exo adapter; preserve selection identity, cue timestamps, bitmap/text distinction, retry/loading states, secondary-track ownership. |
+| Advanced media sources | `HlsPlaybackTimeline`, `IsoDiscPreparation`, `DiscMenuController`, `AudioClipReader`, `TimeshiftTimeline` | PlayerManager, ExoPlayerEngine, playback timeline/clip handling | Feature-gate ISO navigation and clip/transcript extraction until source implementations are available; retain normal HLS/Exo playback path. |
+| Audio capture / FFmpeg | `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `FfmpegMotionInterpolationController`, PCM converters | AudioSubtitleTranslation, ExoPlayerEngine, ExoPlayerSession | Build an LG-owned timestamped PCM contract over a verified tap; preserve generation/period identity, backpressure and discontinuity semantics. Motion interpolation stays unavailable until compatible native code is verified. |
+| MPV runtime | `MpvPlayer`, `MpvPlayerConfig`, `MpvDecoderMode`, `MpvEdl`, `MPVLib` | PlayerEngineFactory, MpvPlayerEngine, MPV scripts and output settings | Keep MPV unavailable and route to Exo until a compatible licensed runtime exists; do not stub player classes or silently claim MPV support. |
+
+### Public Media3 baseline
+
+- The public AndroidX Media3 1.11.0-alpha01 release notes describe standard Media3 changes (for example channel-mask support and ExoPlayer concurrency fixes), but do not document the FongMi-specific API families above. This corroborates the locked source-tree audit; it is not evidence that a same-version public AAR contains those private extensions.
+- The app currently pins `1.11.0-alpha01-fongmi` for most Media3 modules and separately uses public `1.11.0-alpha01` for transformer/muxer. Do not unify or upgrade those coordinates as a substitute for restoring missing APIs.
+
+### New multi-source race fix
+
+- Re-reviewed `ParseWebView.shouldInterceptRequest` and found a second stale-page side effect: the URL dedupe set was updated on the WebView request thread **before** the main-thread page-generation check. A late request from an old page could therefore reserve a URL and prevent the active page from launching its child parser.
+- The same branch posted Cloudflare/Turnstile dialog display without checking the captured generation.
+- Commit `d2ede760d1397f107c16f048b658b2e68b8c3333` moves URL reservation inside the main-thread runnable after `isCurrentGeneration(generation)`, and applies the same guard before showing the Turnstile dialog. The MAX_URLS cap and deduplication behavior remain unchanged for active-page requests.
+- CI run `49118032583` was queued immediately after the change. It must complete before this patch is considered verified.
+
+### Five-track current status
+
+1. **Media3:** missing imports are now grouped by actual behavior and app call sites; next step is LG-owned subtitle/playback adapters, not dependency churn.
+2. **MPV:** TVboxOSC remains a non-drop-in AGPL/split-FFmpeg/ARM64-only reference. LG continues to fall back to Exo while runtime provenance is unresolved.
+3. **FFmpeg:** current verifier checks unified FFmpeg dependency graph, SONAME, ELF architecture and 16 KB load alignment. No binary payload is accepted without both ABI artifacts and runtime compatibility proof.
+4. **Multi-source:** stale WebView page callbacks, URL dedupe reservation, and Turnstile dialog display are now all guarded by page generation. New CI is pending.
+5. **Subtitles/audio:** subtitle contracts are separated from standard Media3 APIs; PCM capture remains timestamped and lifecycle-aware. No fake or empty adapters added.
+
+No AAR/JNI binaries were copied. PR #1 remains Draft and unmerged.
