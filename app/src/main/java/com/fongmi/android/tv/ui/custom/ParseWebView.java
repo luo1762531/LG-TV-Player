@@ -150,10 +150,16 @@ public final class ParseWebView extends WebView implements DialogInterface.OnDis
             boolean cloudflare = WebViewCloudflare.isResource(uri);
             if (TextUtils.isEmpty(host) || (!cloudflare && WebViewRules.isAd(uri))) return WebViewRules.empty();
             Map<String, String> headers = request.getRequestHeaders();
-            if (WebViewCloudflare.isTurnstile(uri)) App.post(ParseWebView.this::showDialog);
-            if (detect && PLAYER.matcher(url).find() && addUrl(url)) {
+            if (WebViewCloudflare.isTurnstile(uri)) {
                 App.post(() -> {
-                    if (isCurrentGeneration(generation)) startChild(headers, url);
+                    if (isCurrentGeneration(generation)) showDialog();
+                });
+            }
+            if (detect && PLAYER.matcher(url).find()) {
+                // Do not reserve a URL until its request is confirmed to belong to the
+                // active page. A late request from an old page must not poison deduplication.
+                App.post(() -> {
+                    if (isCurrentGeneration(generation) && addUrl(url)) startChild(headers, url);
                 });
             } else if (isVideoFormat(url)) {
                 App.post(() -> {
