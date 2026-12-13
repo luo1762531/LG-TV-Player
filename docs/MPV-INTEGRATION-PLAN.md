@@ -185,3 +185,14 @@ The helper does **not currently parse or assert `DT_SONAME`**. SONAME validation
 ## 6. Current status
 
 The current branch has CI diagnostics for missing MPV artifacts and Media3 classpath inspection. The MPV player adapter itself has not yet been replaced or implemented. This is intentional: the current code relies on absent APIs, and a partial stub would conceal compile/runtime failures rather than solve them.
+## 7. Follow-up validation work (2026-12-13)
+
+The build logic now has a dedicated buildSrc/test.gradle with JUnit and a MpvNativeLibrariesTest suite. The Android workflow explicitly runs ./gradlew -p buildSrc test before the APK build, so these tests are no longer merely dormant source files.
+
+The test suite now builds small synthetic ELF32/ARMv7 and ELF64/AArch64 images in memory. It exercises ABI/header rejection, DT_NEEDED extraction, DT_SONAME extraction, missing SONAME rejection, ABI pairing, and deterministic debug APK naming. These are parser/unit fixtures only; they do not replace validation against real native libraries.
+
+The verifier now parses DT_SONAME and requires filename-matching SONAMEs for the MPV libraries, FFmpeg JNI libraries, unified libffmpeg.so, and host libc++_shared.so. It also rejects path-based DT_NEEDED entries in the MPV/FFmpeg JNI libraries. The native packaging gate remains disabled because the required licensed AAR inputs are still absent.
+
+A separate upstream-source trace inspected WebHTV's pinned third_party/media-lock.json. Its FongMi Media3 overrides are explicitly limited to six standard modules (common, container, extractor, exoplayer, exoplayer-dash, datasource), with patches scoped to listed Media3 playback/extractor behavior. This does not identify a published artifact containing the missing SubtitleContent, DecoderMode, MpvPlayer, Transformer, Muxer, or FFmpeg decoder APIs. The pinned WebHTV tree's own MPV player implementation is application source, not proof of a reusable standalone AAR. Keep the missing API ownership unresolved until an authoritative source or licensed artifact can be verified.
+
+**Validation status:** unit tests have been wired into CI, but the latest workflow run is still queued. No test pass, real-library validation, Android APK, or working playback build is claimed yet.
