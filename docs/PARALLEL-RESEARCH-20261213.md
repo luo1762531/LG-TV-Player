@@ -526,3 +526,39 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 5. Subtitle/audio/APK: required subtitle, PCM, HLS, Matroska and ISO contracts remain absent; APK not generated.
 
 - PR #1 remains Open/Draft/unmerged; branch remains `repair/rtmp-classpath-fix`. Do not merge and do not modify the original `fongmi` branch.
+
+
+## 2026-12-13 five-track checkpoint — JetStream source candidate audit
+
+### Immutable candidate and licensing
+- Candidate: `wobuhui666/TV`, JetStream, source commit `0a77300ad13568b26170f54bb87f334a42871dd9` (2026-12-12); current default branch is `ui/apple-tv-redesign`.
+- Repository root license is GPL-3.0, matching this repository's GPL-3.0 project license. This does not blanket-license bundled third-party code: retain each component's own notice and verify every imported file/dependency separately.
+- Its Media3 fork is `wobuhui666/media` commit `342f6590e02ac390e0bd6b4488b8a1bff55747c1`, Apache-2.0. This commit is a public source checkout based on FongMi/media commit `3c2cbe8ac742c2fe15eff52f03eeb3b1b648848d`; it is not the unpublished official FongMi MPV/FFmpeg AAR source.
+- JetStream documents JDK 21, Android SDK 37 and NDK r29. Its source tree contains pinned build instructions and tests; a documented release verification records four APKs and two OTA manifests, with explicit limits that the reported ARM node was redroid rather than physical Samsung hardware.
+
+### Why it is a closer technical candidate than WebHomeTV
+- Product/source lineage is FongMi/TV 5.8.7 + CatVod; it has TV and mobile variants, two playback engines, source parsing, live timeshift, dual subtitles, MPV and Exo-specific audio/subtitle work.
+- Unlike LG's current missing `androidx.media3.mpvplayer` binary bridge, JetStream app code owns `com.fongmi.android.tv.player.mpv.MpvPlayer`: it extends Media3 `SimpleBasePlayer`, implements `MPVLib.EventObserver`/`LogObserver`, and talks to `is.xyz.mpv.MPVLib` directly. Its `MpvPlayerEngine` wraps this app-owned player and does not import the private `androidx.media3.mpvplayer.MpvPlayer` type. This is a viable architectural route to eliminate LG's dependency on the missing FongMi MPV Java bridge, but the ~92 KB player source is deeply coupled to JetStream app classes and must be ported in small, reviewed units.
+- The JetStream tree tracks `app/libs/mpv-android-lib-v0.0.3.aar` (68,381,344 bytes), `third_party/mpv/mpv-android-ffmpeg9-native.zip` (40,498,854 bytes), and `third_party/mpv/mpv-android-ffmpeg9-bridge.zip` (34,314 bytes). Its `mpv/build.gradle` assembles the classes/assets and native libraries into a local Gradle module. The native README pins MPV `cca559b41ceb0bb7731cf6ef2e1f33276cd30c42`, FFmpeg `04482c8d13ac27b2a9fe93f5d388929eef8af5f4`, JNI bridge source `5d658fe77b607db7f6e4141770fe7861c888b1e0` (MIT notice), NDK r29, and both `arm64-v8a` and `armeabi-v7a`. These are strong provenance leads, not yet imported or independently revalidated by LG.
+- Important distinction: JetStream's Media3 fork also contains a `libraries/mpvplayer` implementation and an FFmpeg decoder module, but JetStream's current app player uses its own `app/.../player/mpv/MpvPlayer.java` path. Do not mix those two MPV implementations or their binary/load contracts.
+
+### What JetStream can replace or inform
+- **Engine boundary:** its small app-owned `PlayerEngine` interface uses simple hard/soft decode values and public Media3 `Player` APIs. Its Exo and MPV implementations avoid LG's current broad private `DecoderMode`, disc-menu, subtitle-state and MPV bridge surface. This is a migration design reference, not proof that every LG setting can be preserved.
+- **Subtitle:** `AdvancedSubtitleController` is an app-owned path for dual text tracks, libass ASS rendering, Matroska font extraction and DVB handling, with Android tests. It is a useful alternative to relying on unavailable `SubtitleTrackInfo` and private secondary-track hooks. It does not establish LG's complete transcript-track, retryable `SubtitleContent`, bitmap live-output and all selection-restoration contracts.
+- **Audio/AI subtitles:** JetStream uses `PcmTapAudioProcessor` after Exo audio processing, `AiAudioOutputProvider` for the actual AudioTrack presentation clock, and `SherpaSubtitleController` for queued PCM/VAD/ASR. This is a concrete app-owned Exo PCM path. Its documented AI subtitle path is Exo-specific; it is not a replacement for LG's dual-engine `AudioPcmSource`/`PlaybackPcmCapture` status semantics or MPV PCM capture.
+- **Timeshift:** `TimeshiftPlayback`, `TimeshiftWindow`, `TimeshiftRequest` and `TimeshiftSourceValidator` implement a moving window and cancellable provider resolution in app code, with unit/instrumentation coverage. This is a useful design/test reference for LG's missing `TimeshiftTimeline`, but the LG current `TimeshiftPlayback` call sites and seek semantics must be compared before porting.
+- **Preload:** `NextMediaPreload` uses public Media3 `DefaultPreloadManager`, with explicit ownership, cancellation, budget leases and integration tests. It can inform LG's preload boundary without requiring a custom HLS timeline.
+
+### Remaining feature gaps — do not wholesale replace LG
+- A source-tree scan of the pinned `wobuhui666/media` commit found `DolbyVisionOutputPolicy`, `MediaChapter`, `MediaEdition`, danmaku and MPV modules, but did not find LG's private `DiscMenuController`/`DiscMenuState`, `SubtitleContent`/`SubtitleOffsets`/`SubtitleSelectionState`, `TrackSelectionRestorer`, `SubtitleTrackInfo`, `AudioPcmSource`/`PlaybackPcmCapture`/`TimedPcmBuffer`/`Pcm16MonoConverter`, `HlsPlaybackTimeline`, `CueIndex`, `AudioClipReader`, `TimeshiftTimeline`, `VideoTransform` or `FfmpegMotionInterpolationController`.
+- JetStream does not supply LG's ISO disc preparation/navigation stack, Matroska cue-indexed prefetched audio translation, transcript-session behavior, or equivalent end-trim/MPV disc-data-source contracts as a feature-preserving drop-in. Its own README distinguishes its supported Exo PCM AI subtitles from MPV's normal subtitle playback.
+- The fork does include `DolbyVisionOutputPolicy`, but that alone does not restore LG's missing playback settings, decoder manager, ISO, HLS timeline, subtitle and PCM interfaces. A public Media3 source fork cannot be treated as the missing official private API bundle.
+
+### Adoption decision and next work
+1. Keep the existing LG branch and pinned dependencies intact while building a file-level comparison against JetStream commit `0a77300...`.
+2. Prioritize a small proof-of-concept port of the self-owned MPV engine boundary and runtime provenance, first proving both ABIs and native load order in an isolated branch/workflow. Do not copy the 92 KB player as a single file and do not overwrite LG's RuntimeModule.
+3. Separately map JetStream's app-owned Exo subtitle/audio path to LG's transcript, secondary subtitle, bitmap and live PCM requirements. Preserve LG-only capabilities with explicit implementations or report a real capability gap; do not silently downgrade.
+4. Use JetStream's timeshift/preload tests as behavioral references, not as direct class substitutions.
+5. Review GPL-3.0 source attribution, Apache-2.0 Media3 notices, MIT bridge notice, MPV/FFmpeg/libplacebo/libass licenses and binary/source checksums before any source or artifact import.
+
+No JetStream source or binary has been copied into LG in this checkpoint. The current LG branch remains independent; no APK is claimed.
