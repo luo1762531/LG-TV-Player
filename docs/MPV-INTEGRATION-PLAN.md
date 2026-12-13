@@ -92,6 +92,34 @@ Source references:
 - `webhtv/webhtv/third_party/mpv-player-jni/LICENSE`
 - `webhtv/webhtv/scripts/build_mpv_player_jni.sh`
 
+## 2.5 Follow-up source trace (2026-12-13)
+
+A second source-level pass compared the exact FongMi consumer callsites with the pinned WebHTV source snapshot and LG's runtime loader.
+
+### Shared API source status
+
+GitHub code search in the public `FongMi/TV` repository finds usages of `SubtitleContent`, `SubtitleOffsets`, and `DecoderMode` in app code, but not their class definitions. The checked `FongMi/TV` tree therefore remains evidence of consumers, not a recoverable source distribution for these Media3 extensions. Do not treat a matching import or callsite as proof that the dependency source is available.
+
+The current project has no vendored artifacts under `third_party/maven/`; `settings.gradle` declares that location as the first repository for restored artifacts, followed by the immutable WebHTV Maven snapshot. The immutable snapshot supplies the listed standard Media3 artifacts, but not the custom types found by CI's AAR class scan.
+
+### Exact MPV Java/native boundary
+
+The pinned WebHTV `MpvPlayer.java` is a 6,345-line app-integrated player implementation. Its imports include WebHTV application services (playback diagnostics/context/route/trace, preload and cache policies, ISO session management, LUT shader, direct-audio policy, MPV configuration/recovery/subtitle-style policies, app settings and utility classes). It is not a self-contained Media3 module that can be copied into LG without extracting and reimplementing a substantial dependency graph.
+
+The paired `MPVLib.java` loads its native bundle from the app's `assets/mpv-libs` directory and loads multiple split FFmpeg libraries before MPV/JNI. This is incompatible with LG's current runtime packaging contract without a deliberate bridge.
+
+LG's own `RuntimeModule.MPV.load()` instead:
+- verifies runtime metadata and the host `libc++_shared.so` digest;
+- obtains the installed APK's native library directory;
+- loads the libraries declared by the MPV runtime profile through `System.load`;
+- tracks loaded metadata and restart-required state.
+
+The LG profile has no Java `entryClass`; the Java player implementation belongs in the host app, while the separately installed runtime supplies native libraries. Keep this boundary intact. Do not adopt WebHTV's asset extraction/loader or relax LG's host-library compatibility checks.
+
+### Native validator: next safe code step
+
+The current `readDynamic()` result can be extended with a SONAME offset without changing the existing dependency-list API, but the parser must reject duplicate SONAME tags and validate the SONAME against the packaged filename. Before enabling the verifier, add unit tests using synthetic ELF32/ELF64 fixtures. `buildSrc/build.gradle` already has a conditional `test.gradle` hook, so a focused test setup can be introduced without changing app dependencies. The verifier remains disabled until the tests and actual native artifacts are available.
+
 ## 4.2 Native verifier implementation readiness
 
 The current `MpvNativeLibraries.readDynamic()` reads `DT_NEEDED`, `DT_STRTAB`, and `DT_STRSZ`, but not `DT_SONAME`. The dynamic string-table reader is already shared by the `DT_NEEDED` path, so the future implementation can add a single optional SONAME string offset and validate its resolved string. However, `buildSrc/build.gradle` currently has no test source set or test dependency, and no `buildSrc/src/test` files exist. The native verification call is also explicitly disabled in `AbiApkPackaging.configureNativeLibraries()`.
