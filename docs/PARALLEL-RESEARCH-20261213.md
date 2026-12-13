@@ -77,6 +77,47 @@ The current BuildSrc tests cover ABI selection, split FFmpeg rejection, SONAME/D
 
 Next action: restore reproducible, license-compatible runtime inputs; then run full ELF checks for arm64-v8a and armeabi-v7a, build Leanback and Mobile APK variants, inspect APK contents, and test installation/playback. No APK was produced by run `49055039711`.
 
+## Additional findings from the next parallel pass
+
+### Compile error inventory
+
+The latest failed job has **300 compiler diagnostic lines representing 50 distinct missing symbol/package groups**. They cluster into:
+
+- App/player contract and value APIs: `DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, `DiscMenuState`, `PlayerTransferState.PlaybackSettings`, `VideoTransform`, `TimeshiftTimeline`, `TrackSelectionRestorer`, `TrackSelectionUtil`.
+- Subtitle parsing/transcript: `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `SubtitleTrackInfo.LiveOutput`, `DefaultSubtitleContentLoader`, `MatroskaSubtitleFileReader`, `SubtitleTranscriptSession`, `MpvSubtitleContentLoader`.
+- PCM/audio translation: `AudioPcmSource`, `PlaybackPcmCapture`, `BufferedPlaybackPcmCapture`, `TimedPcmBuffer`, `Pcm16MonoConverter`.
+- Media-source and extraction: `HlsPlaybackTimeline`, `IsoDiscPreparation`, `IsoNavigationPlayerController`, `MatroskaExtractor.CueIndex`, `EndTrimMediaSource`.
+- MPV and renderer: `MpvPlayer`, `MpvPlayerConfig`, `MpvDecoderMode`, `MpvEdl`, `MpvSubtitleContentLoader`, `FfmpegMotionInterpolationController`, `AudioClipReader`, plus missing Transformer/Muxer/FFmpeg packages.
+
+This confirms that the next build step must be API/source restoration, not more RTMP dependency tweaking. The failed run produced no workflow artifacts.
+
+### Newly found public source reference: DIY_TvBox
+
+Repository: https://github.com/zhoujck/DIY_TvBox (Apache-2.0; commit `1ce2c56267cd743e2abc934f56ff36c6a03b0d4e`).
+
+Its `DIY/media3-extra/patch.py` patches only a small set of Media3 methods (MPV motion-interpolation capability, FFmpeg renderer runtime setters, ExoPlayer live output setters, preload-manager setters and decoder track-selector hook). It does **not** supply the full custom API set required by LG.
+
+Its `DefaultSubtitleContentLoader` is a genuine parser-backed implementation for external subtitle files using Media3's stock `DefaultSubtitleParserFactory`, including text and bitmap cues. However, its `SubtitleTranscriptSession.forMediaItem()` returns null, and its comments explicitly say the playable transcript/libass path is still unavailable. This is a useful narrow reference for external subtitle-file loading, but not a replacement for LG's live subtitle transcript, dual subtitles, OCR/translation or PCM audio-capture paths.
+
+Its `FfmpegMotionInterpolationController` shim reports interpolation as unsupported. Do not port it as a feature-complete controller.
+
+Reference: https://github.com/zhoujck/DIY_TvBox/tree/1ce2c56267cd743e2abc934f56ff36c6a03b0d4e
+
+### MPV AAR candidate check
+
+The official `mpv-android` project explicitly says it is an application, not an importable AAR/library; its `MPVLib`, view and native code are reference material for an app-owned integration. The candidate `Riteshp2001/mpvlibAndroid` advertises a MIT AAR, but its published component table reports FFmpeg n8.1.2. LG's current NextLib path is FFmpeg 9.0.1 and the Runtime expects a specifically verified `libplayer.so` bridge plus compatibility ID and host C++ runtime digest. Therefore this AAR is not a safe drop-in; a matching native rebuild and ABI/symbol audit would still be required.
+
+References:
+- https://github.com/mpv-android/mpv-android
+- https://github.com/Riteshp2001/mpvlibAndroid
+
+### Build/PR state verified
+
+- `repair/rtmp-classpath-fix` is 51 commits ahead of `repair/media3-baseline`; it is not behind.
+- PR #1 is still open and Draft, targeting `repair/media3-baseline`.
+- Run `49055039711` has one failed Android TV APK job and zero uploaded artifacts.
+- No new source implementation has been committed in this pass; this document is the only current-pass repository write.
+
 ## Guardrails
 
 - Keep `fongmi` untouched; work on `repair/rtmp-classpath-fix` and review PR #1.
