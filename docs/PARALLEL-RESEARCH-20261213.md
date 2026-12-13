@@ -703,3 +703,45 @@ No production source, binary, dependency version, runtime packaging rule or orig
 5. **Subtitles/APK:** Candidate A reports secondary MPV subtitles and Exo dual/ASS subtitle support but still lacks verified LG PCM capture; Candidate B explicitly trims dual subtitles and the second engine. Neither resolves the current LG Java compile blockers. No APK was produced.
 
 No production code, dependency declaration, native library, binary asset, or original `fongmi` branch was changed in this candidate audit.
+
+## Compile blocker call-site classification and 16 KiB gate — 2026-12-13
+
+### Rechecked source call sites
+
+The Run #63 compiler log was correlated with the actual app sources on `repair/rtmp-classpath-fix`:
+
+- `PlayerManager.java` imports the missing common contracts together and consumes subtitle selection/content/offset APIs, decoder modes, disc-menu state, HLS timeline, ISO preparation, audio clip reading and the MPV player bridge. This is the shared orchestration layer, not an MPV-only failure.
+- `engine/PlayerEngine.java` exposes decoder mode, disc-menu, subtitle selection/content/offset, subtitle track info, live output and bitmap/text observation across both engines. Any namespace migration must update this contract and both concrete engines together.
+- `exo/ExoPlayerEngine.java` uses `BufferedPlaybackPcmCapture` around its Exo audio tap; owns the ISO navigation controller, ISO preparation and end-trim media source; obtains subtitle content/track info from the libass/transcript controllers; maps the Exo decoder mode; and exposes the FFmpeg motion interpolation controller.
+- `mpv/MpvPlayerEngine.java` uses the paired MPV bridge for player configuration, PCM capture, Dolby Vision output policy, disc menu, subtitle selection/content/offset/live output, decoder-mode conversion and EDL. Replacing this bridge with a simplified fork adapter would lose required behaviors.
+- `exo/ExoCommand.java` uses `VideoTransform`, `SubtitleOffsets` and `TrackSelectionUtil` for user-facing video scaling, subtitle delay and audio track selection. This is a plausible first narrow porting seam, but it still needs behavior tests for track override ordering, disabled/default selection and scale bounds.
+- `subtitle/SubtitleFileContent.java` is not just a data holder: it implements the MPV-specific `MpvSubtitleContentLoader` boundary and delegates file loading to `DefaultSubtitleContentLoader`. An LG-owned content model can be separated from this loader SPI, but the actual URI/data-source, cancellation and format behavior must remain intact.
+- `audio/RealtimeAudioTranslation.java` consumes `Pcm16MonoConverter` and `TimedPcmBuffer`; Exo and MPV construct the shared buffered capture through different engine taps. Preserve timestamp/discontinuity, channel conversion, bounded buffering and close/drain semantics.
+- `TimeshiftPlayback.java` is the direct consumer of `TimeshiftTimeline`; it is a narrower isolated contract than the HLS/Matroska subtitle extraction internals.
+
+### Migration boundary (do not bulk-rewrite)
+
+1. **LG-owned contract candidates:** decoder/output policy value types, subtitle offsets and selection snapshots, subtitle-content domain model, and a narrow disc-menu/player-engine interface. These are candidates only after all consumers and default/unsupported semantics are mapped; do not create a parallel type while leaving call sites on the missing Media3 package.
+2. **Public Media3 wrappers that may be replaceable locally:** video transform and track-selection helper usage in `ExoCommand`, plus the isolated timeshift window model. Implement only after tests capture existing behavior and public Player/Timeline APIs provide the required semantics.
+3. **Source-pinned Media3 internals / substantial implementation required:** HLS playback timeline, Matroska Cue index and subtitle reader, AudioClipReader, ISO disc preparation/navigation, end-trim source, libass/transcript/live bitmap subtitle integration, and FFmpeg motion interpolation. These cannot be fixed by moving DTOs or adding interface stubs.
+4. **Paired MPV runtime API:** `MpvPlayer`, `MpvPlayerConfig`, decoder mapping, EDL, subtitle loader SPI and PCM/disc/output hooks. Must be matched to an independently verified MPV + FFmpeg runtime pair and both ABI payloads.
+5. **Shared PCM contract:** the app needs one engine-neutral, timestamp-aware capture interface, with Exo and MPV adapters. Do not downgrade to an untimed float callback or make AI audio subtitles silently unavailable on one engine.
+
+### Five-track next actions
+
+- **Track 1 — Media3:** inventory the public call surface by symbol and consumer; prototype the smallest LG-owned contract migration first, starting with the ExoCommand helper boundary only after adding unit tests. Keep Media3 internals on a pinned source fork until their behavior is reconstructed.
+- **Track 2 — MPV:** treat TVboxOSC/NewTV2 AARs as binary provenance leads only. Compare their Java API surface against every MPV call above before selecting one; neither AAR has been downloaded or validated yet.
+- **Track 3 — Native/FFmpeg:** after obtaining real archive bytes, compute SHA-256, unpack both AARs, inspect arm64-v8a and armeabi-v7a ELF headers, SONAME/DT_NEEDED/JNI exports and host C++ linkage, then run 16 KiB alignment checks. Git blob SHA-1 is not a substitute.
+- **Track 4 — Multi-source:** keep the passing CancellationRegistry unit tests; next add deterministic tests around queued WebView creation, network-call registration vs timeout, child WebView after parent release and duplicate callback after renderer failure. No new resolver/retry layer is justified by current evidence.
+- **Track 5 — Subtitle/APK:** preserve timestamped PCM and subtitle content/live-output behavior; do not claim APK readiness until both Leanback and Mobile variants compile, package, produce artifacts and pass install/runtime smoke checks.
+
+### 16 KiB native validation rule
+
+Android's official guidance states that Android 15 supports 16 KiB page-size devices and that apps using native code directly or through SDKs must ensure native shared-library ELF alignment. Android's current developer guidance recommends checking every packaged shared library, including prebuilt SDK payloads, and testing on a 16 KiB environment. NDK r28+ defaults to 16 KiB ELF alignment for newly built native code, but this does not repair prebuilt AAR libraries. See:
+
+- https://developer.android.com/guide/practices/page-sizes
+- https://source.android.com/docs/core/architecture/16kb-page-size/16kb
+
+For LG this remains a hard gate for both the external MPV Runtime APK and the host APK: do not enable native packaging verification based only on synthetic ELF fixtures, and do not infer compliance from an NDK version when consuming prebuilt AARs.
+
+No production source, Gradle dependency, binary, Runtime payload, or original `fongmi` branch was changed in this call-site audit. PR #1 remains Draft/open/unmerged; Run #63 remains failed with no APK artifact.
