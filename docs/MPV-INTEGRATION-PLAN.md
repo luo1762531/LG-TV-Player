@@ -34,6 +34,7 @@ The upstream `mpv-android` project explicitly states that it is an Android appli
 - Keep `PlayerEngine` as the engine abstraction.
 - Keep `RuntimeModule.MPV` as the separately installed native runtime manager.
 - Keep the runtime compatibility ID, ABI checks, payload hashes, and host C++ runtime verification.
+- The current runtime loader calls `System.load` in this order: `libmpv.so`, then `libplayer.so`; preserve that dependency order.
 - Keep LG's player settings, data-source/cache wiring, subtitle preferences, scripts, and user-facing controls.
 
 ### Rebuild as an independently maintained adapter
@@ -49,6 +50,12 @@ Do not copy WebHTV app-level player classes wholesale: their constructor/configu
 3. **Network/data-source integration:** adapt LG's existing OkHttp/cache/proxy pipeline and verify HLS, DASH, direct HTTP, and RTMP independently.
 4. **Subtitle and audio capabilities:** add text/bitmap subtitles, external subtitle loading, audio track selection, PCM capture, and translation hooks in separate testable increments.
 5. **Advanced output features:** add decoder policy, Dolby Vision policy, Vulkan/GPU-next, motion interpolation, disc menus, and end trimming only after baseline playback is stable.
+
+## 4.1 Current native verifier coverage and known gap
+
+The existing `MpvNativeLibraries` verifier parses ELF headers and program/dynamic segments, checks ARM32/ARM64 machine types, reads `DT_NEEDED`, rejects split FFmpeg dependencies, requires `libplayer.so` to depend on `libmpv.so`, and requires the MPV player/FFmpeg JNI libraries to depend on the unified `libffmpeg.so`. It also records the host `libc++_shared.so` SHA-256 digest.
+
+It does **not currently parse or assert `DT_SONAME`**. SONAME validation remains an explicit acceptance gap and must be implemented and tested against the actual licensed native artifacts before claiming that SONAME compatibility has been verified.
 
 ## 5. CI acceptance gates
 
