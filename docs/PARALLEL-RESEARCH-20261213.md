@@ -894,3 +894,12 @@ No production source, Gradle dependency, binary, Runtime payload, or original `f
 
 - This checkpoint is documentation/research only. No external AAR, FFmpeg binary, native library, Gradle dependency, or player source was added.
 - PR #1 remains Draft and unmerged; the `fongmi` upstream branch remains untouched.
+
+
+### CI run #68 completed: APK compile still blocked by missing APIs
+
+- Run `49117150830` (head `5f1e3c9cfedf1b972919f95fde457bfc2f9f3d71`) has now completed with **failure** at `:app:compileLeanbackDebugJavaWithJavac`; APK upload was skipped and the run has no artifacts.
+- BuildSrc tests, playback/parse cancellation gate tests, MPV input diagnostics, and Media3 compile-classpath diagnostics all passed before the app compile step.
+- The compiler emitted 301 error lines, including unresolved symbol families: `DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, `DiscMenuState`, `PlaybackSettings`, `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `TrackSelectionRestorer`, `FfmpegMotionInterpolationController`, `HlsPlaybackTimeline`, `IsoDiscPreparation`, `SubtitleTrackInfo`, `MpvPlayer`, `AudioClipReader`, `TimeshiftTimeline`, `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `Pcm16MonoConverter`, `MatroskaSubtitleFileReader`, `CueIndex`, `DefaultSubtitleContentLoader`, and `MpvSubtitleContentLoader`.
+- This confirms that dependency resolution is not the blocker: the compile classpath resolves the expected published Media3 modules, but the app's private extension APIs and MPV bridge are absent. The alternate TVboxOSC AAR candidate does not remove that conclusion.
+- Do not attempt to fix these errors by adding empty classes. Next implementation work must be grouped by actual behavior: standard Media3-compatible features first, then LG-owned contracts for subtitles/timeshift/PCM and MPV only after its runtime and license strategy is fixed.
