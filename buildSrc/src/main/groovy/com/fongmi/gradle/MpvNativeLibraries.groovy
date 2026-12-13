@@ -34,7 +34,9 @@ class MpvNativeLibraries {
             if (archive.getEntry("jni/${abi}/libffmpegDoviJNI.so") != null) requireUnifiedFfmpeg(archive, 'libffmpegDoviJNI.so', abi)
             def ffmpeg = readLibrary(archive, 'libffmpeg.so', abi)
             requireSoname(ffmpeg, 'libffmpeg.so', abi)
-            if (!Collections.disjoint(needed(ffmpeg, abi), SPLIT_FFMPEG)) throw new GradleException("libffmpeg.so depends on split FFmpeg libraries for ${abi}")
+            def ffmpegDependencies = needed(ffmpeg, abi)
+            if (ffmpegDependencies.any { it.contains('/') }) throw new GradleException("libffmpeg.so contains a path-based DT_NEEDED entry for ${abi}")
+            if (!Collections.disjoint(ffmpegDependencies, SPLIT_FFMPEG)) throw new GradleException("libffmpeg.so depends on split FFmpeg libraries for ${abi}")
         }
         return hashes
     }
@@ -43,7 +45,6 @@ class MpvNativeLibraries {
         def library = readLibrary(archive, name, abi)
         requireSoname(library, name, abi)
         def dependencies = needed(library, abi)
-        if (dependencies.any { it.contains('/') }) throw new GradleException("${name} contains a path-based DT_NEEDED entry for ${abi}")
         return validateUnifiedDependencies(name, dependencies, abi)
     }
 
@@ -151,7 +152,7 @@ class MpvNativeLibraries {
         long strings = dynamic.strings
         long stringsSize = dynamic.stringsSize
         def segment = loads.find { strings >= it.address && strings - it.address < it.length }
-        if (segment == null || stringsSize <= 0) throw new GradleException('Missing ELF string table')
+        if (segment == null || stringsSize <= 0 || stringsSize > segment.length - (strings - segment.address)) throw new GradleException('Missing or invalid ELF string table')
         int start = offset(segment.start + strings - segment.address, stringsSize, bytes.length)
         return readDependency(bytes, start, stringsSize, name)
     }
