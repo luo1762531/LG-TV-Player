@@ -7,6 +7,12 @@ on:
       - fongmi
       - repair/media3-baseline
       - 'repair/**'
+    paths-ignore:
+      - '**/*.md'
+
+concurrency:
+  group: android-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
