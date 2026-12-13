@@ -25,7 +25,7 @@ class MpvNativeLibraries {
             }
             def cxx = readLibrary(archive, 'libc++_shared.so', abi)
             requireSoname(cxx, 'libc++_shared.so', abi)
-            needed(cxx, abi)
+            requireNoPathNeeded('libc++_shared.so', needed(cxx, abi), abi)
             hashes['libc++_shared.so'] = sha256(cxx)
         }
         new ZipFile(ffmpegArchive).withCloseable { archive ->
@@ -35,7 +35,7 @@ class MpvNativeLibraries {
             def ffmpeg = readLibrary(archive, 'libffmpeg.so', abi)
             requireSoname(ffmpeg, 'libffmpeg.so', abi)
             def ffmpegDependencies = needed(ffmpeg, abi)
-            if (ffmpegDependencies.any { it.contains('/') }) throw new GradleException("libffmpeg.so contains a path-based DT_NEEDED entry for ${abi}")
+            requireNoPathNeeded('libffmpeg.so', ffmpegDependencies, abi)
             if (!Collections.disjoint(ffmpegDependencies, SPLIT_FFMPEG)) throw new GradleException("libffmpeg.so depends on split FFmpeg libraries for ${abi}")
         }
         return hashes
@@ -109,9 +109,13 @@ class MpvNativeLibraries {
     }
 
     static Set<String> validateUnifiedDependencies(String name, Set<String> dependencies, String abi) {
-        if (dependencies.any { it.contains('/') }) throw new GradleException("${name} contains a path-based DT_NEEDED entry for ${abi}")
+        requireNoPathNeeded(name, dependencies, abi)
         if (!dependencies.contains('libffmpeg.so') || !Collections.disjoint(dependencies, SPLIT_FFMPEG)) throw new GradleException("${name} must use unified libffmpeg.so for ${abi}; rebuild native artifacts")
         return dependencies
+    }
+
+    static void requireNoPathNeeded(String name, Set<String> dependencies, String abi) {
+        if (dependencies.any { it.contains('/') }) throw new GradleException("${name} contains a path-based DT_NEEDED entry for ${abi}")
     }
 
     private static Map readDynamic(ByteBuffer data, boolean wide, Map dynamic) {
