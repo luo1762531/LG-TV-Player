@@ -229,3 +229,19 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 3. **FFmpeg/renderers:** keep Exo NextLib and MPV FFmpeg separate; require ELF, SONAME, DT_NEEDED and ABI evidence for both.
 4. **Multi-source/HLS/retry:** reuse LG's existing cancellation and sequence guards; implement bounded, observable retry states only for uncovered cases; use AVBox/WebHomeTV as behavioral references, not copied code.
 5. **Subtitles/PCM/native/APK:** preserve transcript, bitmap/text subtitle and PCM capture behavior; Muxer/WAV output alone does not replace timed PCM extraction. Do not claim APK readiness until Leanback and Mobile builds, native checks, and artifact inspection pass.
+
+## 2026-12-13 CI log audit — run 49057724763 (run #44)
+
+- Retrieved the failed job log directly (job `150901763080`) and confirmed 300 Java compiler error diagnostics. The errors are repeated call-site failures from a much smaller set of absent API/package groups; they are not 300 independent bugs.
+- The first compiler failures establish the missing dependency/API boundary: `androidx.media3.common` value/controller types (`DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, `DiscMenuState`, `TimeshiftTimeline`, `VideoTransform`); `common.text` subtitle contracts (`SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`); `common.audio` PCM contracts (`AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `Pcm16MonoConverter`); and `common.util` track helpers (`TrackSelectionRestorer`, `TrackSelectionUtil`).
+- Additional missing boundaries are `exoplayer.hls.HlsPlaybackTimeline`, `exoplayer.iso` preparation/navigation classes, `exoplayer.text.SubtitleTrackInfo` and Matroska subtitle readers/cue index, `decoder.ffmpeg`, `transformer.AudioClipReader`, the MPV Java bridge package, and app-specific renderer/controller types. These failures span PlayerManager, PlayerEngine, subtitle translation, PCM translation, timeshift and MPV script integration.
+- Run #44 is a **push** run for code SHA `d29c65e6ea429a8762154fa05750b76f83c52cee`, not for the later documentation-only commit `b4aec7c4bf536b194af626b9b4ff6034388009ab`. The latest PR head is still `b4aec7c4bf536b194af626b9b4ff6034388009ab`; that commit changes only this Markdown file, and the workflow's `paths-ignore: '**/*.md'` means no new build is expected from it. Do not rerun run #44 and present it as a build of the current PR head.
+- The run's job summary confirms BuildSrc tests, MPV-input diagnostics and Media3 compile-classpath diagnostics passed; `:app:assembleLeanbackDebug` failed; APK upload was skipped; artifact inventory is empty.
+
+### Updated implementation order (all five tracks)
+
+1. **Media3/API provenance first:** build a symbol-to-source/artifact matrix from actual imports and method signatures. The public Media3 1.11 artifacts can provide standard modules only; do not replace custom contracts with empty stubs or assume the FongMi version suffix proves binary compatibility.
+2. **MPV/JNI:** treat missing Java bridge classes and missing AAR inputs as two separate blockers. Do not attempt native runtime validation until a reproducible AAR/JNI/native input set exists; retain the independent Runtime loader contract.
+3. **FFmpeg:** keep the existing static verifier and its tests; no real payload was present in this CI job, so ABI/SONAME/DT_NEEDED conclusions remain unverified for runtime binaries.
+4. **Source/HLS/retry:** no new resolver layer is justified by this compile log. Continue tracing LG's existing Source sequence guards, ParseJob cancellation and PlayerManager engine fallback; add only a narrowly tested missing behavior.
+5. **Subtitle/PCM:** do not downgrade subtitle content or PCM capture to get a green compile. Recover or independently implement the exact timed PCM reader contract, including selected audio track, clipping, HLS mapping and Matroska cues; keep live PCM capture separate from prefetch extraction.
