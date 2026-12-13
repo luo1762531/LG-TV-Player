@@ -135,6 +135,11 @@ public final class ParseWebView extends WebView implements DialogInterface.OnDis
         public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
             super.onPageStarted(view, url, favicon);
             pageGeneration++;
+            // URL deduplication and the five-candidate limit belong to one document.
+            // A new top-level navigation must not inherit reservations from the old page.
+            synchronized (ParseWebView.this) {
+                urls.clear();
+            }
         }
 
         @Override
