@@ -365,3 +365,24 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 - Do not copy WebHomeTV GPL-3.0 JNI or native patches into LG without explicit license compatibility review. Do not change LG RuntimeModule's host digest/compatibility checks to accept arbitrary payloads.
 - No production source changed in this follow-up. No PR merge, no fongmi changes, no APK build claim. This is a source/architecture audit and implementation plan; the Android compile blocker remains unresolved.
 - The first source-code milestone should be a narrow LG-owned MPV Runtime module skeleton only after its bridge ABI and license-reviewed source are selected; in parallel, write Source/ParseJob cancellation race tests. Avoid inventing bridge classes or no-op media contracts merely to make the compiler pass.
+
+## 2026-12-13 live verification — Run #46 and source-boundary recheck
+
+### Current repository / CI facts
+- Rechecked PR #1 directly: Open, Draft, unmerged; head branch `repair/rtmp-classpath-fix`, head SHA `06e3695941bf86dbf79fdcefa3debde9ee84cab9`, base `repair/media3-baseline`. Main `fongmi` remains outside this PR.
+- Latest workflow is Run #46, ID `49071276365`, for the same head SHA. It completed with **failure**.
+- BuildSrc unit tests passed. `:catvod:testDebugUnitTest` passed, including the PlaybackGeneration and ParseCompletionGate tests. MPV integration-input diagnostics and the required Media3 compile-classpath/duplicate-class diagnostic step also passed.
+- The failure occurred only at `:app:assembleLeanbackDebug`; APK upload was skipped. Actions reports zero artifacts for Run #46. This is not an APK build.
+- The run's job-step summary is available, but the connector did not expose its raw job log; do not invent a new compiler-symbol inventory from the step summary.
+
+### Five-track source-level recheck
+1. **Media3/API:** PlayerManager and PlayerEngine still import the private FongMi contracts directly, including DiscMenuController/State, DecoderMode, PlaybackSettings, SubtitleContent/Offsets/SelectionState, SubtitleTrackInfo, HlsPlaybackTimeline, IsoDiscPreparation and AudioClipReader. Public Media3 dependency diagnostics being green does not supply these app-private classes. Continue with a call-site/API contract map and recover/implement real behavior, not empty classes.
+2. **MPV/JNI:** PlayerEngineFactory selects MPV only when PlayerSetting enables it and MpvPlayerEngine reports availability; the compile-time MPV bridge remains a hard dependency. runtime/build.gradle still expects `app/libs/lib-mpvplayer-release.aar` and `app/libs/lib-decoder-ffmpeg-release.aar`. Keep the external Runtime packaging and compatibility/digest validation unchanged until a matching bridge and both ABI payloads exist.
+3. **FFmpeg/native:** BuildSrc ELF verifier tests are green, but those tests use synthetic ELF fixtures. Run #46's MPV input diagnostic does not establish that the real bridge or FFmpeg AAR exists or passes SONAME, DT_NEEDED, ABI and 16-KB alignment checks. Real binary validation remains blocked on licensed, reproducible inputs.
+4. **Multi-source/concurrency:** Re-read the actual extractor Source and ParseJob. Source has a PlaybackGeneration guard, extractor stop/cancel hooks and active-operation tracking. ParseJob has a one-shot ParseCompletionGate, OkHttp cancellation, timeout, executor shutdown and main-thread WebView cleanup. Current tests validate the two concurrency primitives, not full Android Source/ParseJob integration races. Next safe test targets: late extractor result after a newer playback, stop during in-flight extraction, timeout racing parse success, and WebView start-vs-cleanup ordering.
+5. **Subtitle/PCM/HLS/ISO:** PlayerEngine's defaults intentionally expose unsupported behavior for optional capabilities, while concrete engine/PlayerManager call sites require full subtitle selection, content, transcript, bitmap/text, offsets, secondary subtitle and PCM services. Do not convert required paths to defaults/no-ops. HLS timeline and ISO navigation remain engine-level work; no compatible drop-in implementation has been established.
+
+### Next execution gate
+- First retrieve the exact compiler diagnostics for Run #46 through a log-capable route, then group errors by missing artifact/package versus missing app-owned contract.
+- In parallel, prepare deterministic unit tests at the existing Source/ParseJob boundaries without introducing a second resolver or retry loop.
+- Only after API provenance and bridge ABI are concrete should production source or native packaging be changed. Keep PR #1 Draft, do not merge, do not touch `fongmi`, and do not claim an APK until an artifact is uploaded and inspected.
