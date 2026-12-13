@@ -29,6 +29,16 @@ The run completed with failure in `Build Android TV Debug APK`; the APK upload s
 
 This is a source/API compatibility failure, not evidence of a Native ABI or device runtime failure. The next useful build milestone is a clean app compile classpath with a documented source for every required custom API, before treating MPV native packaging as the next blocker.
 
+## 2.0.2 CI compile evidence (run 49044774135)
+
+The latest completed run inspected in this pass finished with `compileLeanbackDebugJavaWithJavac` failure and skipped APK upload. The diagnostics establish that the standard pinned Media3 dependency resolution itself succeeds: Gradle's dependency insight resolved `media3-common` and `media3-exoplayer` at `1.11.0-alpha01-fongmi`, and the runner downloaded and scanned the 17 standard Media3 AARs from its Gradle cache.
+
+The AAR class scan produced no matches for the requested private FongMi types (decoder mode, Dolby Vision policy, disc menu controller/state, subtitle content/offset/selection state, track-selection restorer, MPV player, transformer audio clip reader, and related namespaces). The compile task then reported 300 error lines: 72 missing-package errors and 228 cannot-find-symbol errors. Missing package groups include `androidx.media3.mpvplayer`, `androidx.media3.transformer`, `androidx.media3.muxer`, `androidx.media3.decoder.ffmpeg`, `androidx.media3.exoplayer.iso`, and subtitle-track-info APIs, as well as `AudioPcmSource`, `TimedPcmBuffer`, and `PlaybackPcmCapture`.
+
+This is stronger evidence than a repository-tree inventory alone: the pinned standard AARs actually resolve and are downloaded, but their compiled classes do not satisfy the app's private API imports. The remaining blocker is missing API implementation/artifacts, not a Maven network or standard Media3 coordinate resolution failure. The CI diagnostics do not yet prove every absent module's artifact coordinate or source repository; those still need provenance checks.
+
+Run: https://github.com/luo1762531/LG-TV-Player/actions/runs/49044774135
+
 ## 2.1 Upstream integration caveat
 
 The upstream `mpv-android` project explicitly states that it is an Android application, not an importable AAR/library module. Its `MPVLib`, view, and native code are reference material for an app-owned integration; adding an assumed Maven/AAR dependency is not a valid shortcut. Any source reuse must be checked against the exact upstream license and file-level notices.
