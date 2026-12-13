@@ -3,6 +3,9 @@ package com.fongmi.gradle
 import org.gradle.api.GradleException
 import org.junit.Test
 
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
 import static org.junit.Assert.assertEquals
 import static org.junit.Assert.fail
 
@@ -30,6 +33,27 @@ class MpvNativeLibrariesTest {
     }
 
     @Test
+    void readsSonameAndNeededFromElf64() {
+        byte[] elf = syntheticElf(true, true)
+        assertEquals('libsample.so', MpvNativeLibraries.soname(elf, 'arm64-v8a'))
+        assertEquals(['libffmpeg.so'] as Set, MpvNativeLibraries.needed(elf, 'arm64-v8a'))
+    }
+
+    @Test
+    void readsSonameAndNeededFromElf32() {
+        byte[] elf = syntheticElf(false, true)
+        assertEquals('libsample.so', MpvNativeLibraries.soname(elf, 'armeabi-v7a'))
+        assertEquals(['libffmpeg.so'] as Set, MpvNativeLibraries.needed(elf, 'armeabi-v7a'))
+    }
+
+    @Test
+    void rejectsElfWithoutSoname() {
+        expectGradleFailure('Missing ELF DT_SONAME') {
+            MpvNativeLibraries.soname(syntheticElf(true, false), 'arm64-v8a')
+        }
+    }
+
+    @Test
     void mapsSupportedAbiPairs() {
         assertEquals('armeabi-v7a', AbiApkPackaging.otherAbi('arm64-v8a'))
         assertEquals('arm64-v8a', AbiApkPackaging.otherAbi('armeabi-v7a'))
@@ -39,6 +63,78 @@ class MpvNativeLibrariesTest {
     void createsStableDebugApkNames() {
         assertEquals('app-lg-arm64-v8a-debug.apk',
                 AbiApkPackaging.hostFileName('lg', 'arm64-v8a', 'debug'))
+    }
+
+
+    private static byte[] syntheticElf(boolean wide, boolean includeSoname) {
+        byte[] strings = new byte[27]
+        byte[] table = '\u0000libffmpeg.so\u0000libsample.so\u0000'.getBytes('UTF-8')
+        System.arraycopy(table, 0, strings, 0, table.length)
+
+        int headerSize = wide ? 64 : 52
+        int phoff = headerSize
+        int phstride = wide ? 56 : 32
+        int dynamicOffset = wide ? 176 : 128
+        int dynamicEntries = includeSoname ? 5 : 4
+        int dynamicSize = dynamicEntries * (wide ? 16 : 8)
+        int stringsOffset = dynamicOffset + dynamicSize
+        byte[] bytes = new byte[stringsOffset + table.length]
+        ByteBuffer data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+
+        data.putInt(0, 0x464c457f)
+        data.put(4, (byte) (wide ? 2 : 1))
+        data.put(5, (byte) 1)
+        data.putShort(18, (short) (wide ? 183 : 40))
+        if (wide) {
+            data.putLong(32, phoff)
+            data.putShort(54, (short) phstride)
+            data.putShort(56, (short) 2)
+        } else {
+            data.putInt(28, phoff)
+            data.putShort(42, (short) phstride)
+            data.putShort(44, (short) 2)
+        }
+
+        int load = phoff
+        int dynamic = phoff + phstride
+        data.putInt(load, 1)
+        data.putInt(dynamic, 2)
+        if (wide) {
+            data.putLong(load + 8, 0L)
+            data.putLong(load + 16, 0L)
+            data.putLong(load + 32, bytes.length)
+            data.putLong(dynamic + 8, dynamicOffset)
+            data.putLong(dynamic + 16, dynamicOffset)
+            data.putLong(dynamic + 32, dynamicSize)
+        } else {
+            data.putInt(load + 4, 0)
+            data.putInt(load + 8, 0)
+            data.putInt(load + 16, bytes.length)
+            data.putInt(dynamic + 4, dynamicOffset)
+            data.putInt(dynamic + 8, dynamicOffset)
+            data.putInt(dynamic + 16, dynamicSize)
+        }
+
+        int cursor = dynamicOffset
+        putDynamic(data, cursor, wide, 5, stringsOffset); cursor += wide ? 16 : 8
+        putDynamic(data, cursor, wide, 10, table.length); cursor += wide ? 16 : 8
+        putDynamic(data, cursor, wide, 1, 1); cursor += wide ? 16 : 8
+        if (includeSoname) {
+            putDynamic(data, cursor, wide, 14, 14); cursor += wide ? 16 : 8
+        }
+        putDynamic(data, cursor, wide, 0, 0)
+        System.arraycopy(table, 0, bytes, stringsOffset, table.length)
+        return bytes
+    }
+
+    private static void putDynamic(ByteBuffer data, int offset, boolean wide, long tag, long value) {
+        if (wide) {
+            data.putLong(offset, tag)
+            data.putLong(offset + 8, value)
+        } else {
+            data.putInt(offset, (int) tag)
+            data.putInt(offset + 4, (int) value)
+        }
     }
 
     private static void expectGradleFailure(String message, Closure action) {
