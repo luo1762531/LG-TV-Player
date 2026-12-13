@@ -215,7 +215,7 @@ class MpvNativeLibrariesTest {
     void rejectsArm32DynamicSegmentNotMappedByLoadSegment() {
         byte[] elf = syntheticElf(false, true)
         // ELF32 PT_DYNAMIC p_offset must map to the same PT_LOAD-relative offset as p_vaddr.
-        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putInt(52 + 4, 129)
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putInt(52 + 32 + 4, 129)
         expectGradleFailure('ELF PT_DYNAMIC is not mapped by PT_LOAD') {
             MpvNativeLibraries.needed(elf, 'armeabi-v7a')
         }
