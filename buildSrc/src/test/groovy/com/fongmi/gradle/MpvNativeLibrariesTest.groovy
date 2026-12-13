@@ -72,6 +72,16 @@ class MpvNativeLibrariesTest {
     }
 
     @Test
+    void rejectsDuplicateSonameEntries() {
+        byte[] elf = syntheticElf(true, true)
+        // Re-tag the DT_NEEDED entry as a second DT_SONAME while retaining the original SONAME.
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putLong(208, 14L)
+        expectGradleFailure('Duplicate ELF DT_SONAME') {
+            MpvNativeLibraries.soname(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
     void rejectsSonameMismatch() {
         expectGradleFailure('ELF DT_SONAME mismatch for libexpected.so on arm64-v8a: libsample.so') {
             MpvNativeLibraries.requireSoname(syntheticElf(true, true), 'libexpected.so', 'arm64-v8a')
