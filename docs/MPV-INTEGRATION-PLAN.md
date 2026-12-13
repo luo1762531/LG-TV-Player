@@ -441,15 +441,15 @@ Use this source tree for call-site behavior, not as proof of a self-contained re
 
 ### Five-track follow-up
 
-1. Build: explicit public Transformer/Muxer aliases and app dependencies committed; CI 49056925451 was queued at last check, so no result yet.
+1. Build: explicit public Transformer/Muxer aliases and app dependencies committed; CI 49057724763 is queued for the latest code commit. The workflow now asserts required modules are actually present instead of treating an empty dependencyInsight result as success.
 2. Media3 API: AudioClipReader remains a separate missing private API; standard Transformer dependency is not sufficient evidence.
 3. MPV: preserve Runtime APK architecture and existing payload/compatibility checks; do not replace with an arbitrary FFmpeg-version-mismatched AAR.
 4. Resolver/retry: LG already has extractor dispatch, parse timeout/cancellation, playback sequence guards, and a single DRM MPV-to-Exo fallback. Extend these rather than duplicate them.
 5. Subtitle/PCM: preserve live transcript, dual subtitle and PCM capture. Public subtitle parser references can help external files, but not replace private PCM capture or transcript extraction.
 ## 2.4 MPV decoder-failure fallback implementation (2026-12-13)
 
-- PlayerManager now classifies MPV decoder-specific PlaybackException codes (decoder init/query, decoding failure, format exceeds capabilities, unsupported format, and decoder resources reclaimed) as eligible for a one-time Exo fallback.
-- The fallback reuses the existing PlaybackSnapshot capture/restore path and the existing per-media guard. The guard is reset only when a new media item starts, so an Exo failure cannot loop back into MPV or repeatedly restart Exo.
-- Existing DRM license acquisition fallback is retained and routed through the same helper.
-- Network, HTTP, manifest/container parsing, timeout, and general unspecified errors are deliberately excluded. These are not evidence that switching the playback engine will fix the source, and should continue through existing error/refresh handling.
-- This is a code change committed on repair/rtmp-classpath-fix; it is not yet compile-verified. CI run 49057446334 is queued for the new commit. Earlier run 49056925451 had passed BuildSrc tests and Media3 classpath diagnosis and had entered the Android TV APK build step at last inspection, but had no final result yet.
+- PlayerManager now allows a one-time MPV-to-Exo fallback for DRM license acquisition failure and the MPV bridge's native decode-failure code, `ERROR_CODE_DECODING_FAILED`.
+- The classifier was deliberately narrowed after inspecting an independent public MPV bridge: that bridge maps native decoder failures to `ERROR_CODE_DECODING_FAILED`, while DRM unsupported and source/load failures use separate codes. Do not assume decoder initialization/query/resource-reclamation codes are emitted by this MPV runtime until its actual binary/source is restored.
+- The fallback reuses the existing PlaybackSnapshot capture/restore path and the existing per-media guard. The guard resets only when a new media item starts, preventing repeated engine-switch loops.
+- Network, HTTP, manifest/container parsing, timeout, and general unspecified errors remain excluded and continue through existing error/refresh handling.
+- Code commit: `d29c65e6ea429a8762154fa05750b76f83c52cee`. It is not compile-verified yet. Latest workflow run 49057724763 is queued; no APK artifact is available.
