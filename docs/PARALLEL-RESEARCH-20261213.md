@@ -179,3 +179,28 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 - Global GitHub code search and the inspected public Media3 fork/source tree did not reveal an implementation of `androidx.media3.transformer.AudioClipReader`. It is not a standard public Media3 1.11 API. Do not claim that adding the official Transformer artifact supplies this class.
 - Official Media3 1.11 documentation confirms a separate Muxer API and the `WavMuxer` for PCM WAV output. This can support the final WAV-writing stage, but it does not implement timed source decoding, audio-track selection, HLS timeline mapping, or incremental PCM delivery.
 - Keep the existing subtitle translation pipeline intact. Next implementation decision requires either recovering the original private source/artifact or designing and testing an app-owned ExoPlayer PCM extraction pipeline that honors source headers, selected audio track, clipping, HLS and Matroska cue behavior.
+## 2026-12-13 additional parallel pass
+
+### 1. CI gate and current run
+- Run 49057724763 has passed setup, Java/Android SDK setup, BuildSrc unit tests, and MPV integration-input diagnostics. At the latest poll, the required Media3 compile-classpath gate was still running; the Android APK compile and artifact upload had not started. Do not treat this as a build success.
+- The branch head is `8022f75c331743781c6442b3821c08e82b4bccab`; run 49057724763 builds code SHA `d29c65e6ea429a8762154fa05750b76f83c52cee`.
+
+### 2. Official Media3 Muxer API cross-check
+- Android's public API reference confirms `androidx.media3.muxer.WavMuxer`, `BufferInfo`, `FileOutputStreamSeekableMuxerOutput`, and `MuxerException` all belong to the `androidx.media3:media3-muxer` artifact. WavMuxer accepts `AUDIO_RAW` PCM formats, and the output wrapper owns a seekable FileOutputStream target.
+- This confirms SpeechAudioFile's Muxer package imports are aligned with the official public package. It does not confirm artifact resolution on the current CI or supply AudioClipReader.
+- References: https://developer.android.com/reference/androidx/media3/muxer/WavMuxer and https://developer.android.com/reference/androidx/media3/muxer/package-summary
+
+### 3. MPV runtime/error path
+- Rechecked `MpvPlayerEngine.handleError`: MPV currently returns FATAL for all errors at the engine level. The new PlayerManager-level engine replacement is therefore the only cross-engine recovery path and must remain narrowly guarded.
+- `MpvUtil.isAvailable()` catches RuntimeException and LinkageError and marks the MPV runtime unavailable; `loadRuntime()` installs the separately packaged RuntimeModule.MPV. Do not bundle a random MPV AAR or remove the runtime boundary.
+- Public webhtv MPV bridge source is useful for the native error-code contract, but the actual LG runtime payload is still missing. Verify `ERROR_CODE_DECODING_FAILED` against the restored runtime before declaring fallback behavior validated.
+
+### 4. HLS timeline alternative reference
+- A separate public project, wayforge/iCinema commit `7919d64371106553b5651c6f7d5176b6665919d6`, contains an app-owned `HlsPlaybackTimeline` with explicit original-time/playback-time conversion across removed segments, segment lookup, ad-boundary snapping, and tests for consecutive/leading/trailing ads.
+- This is a useful independent design reference for the LG HLS timeline compatibility surface. It is not proven API-compatible with LG's missing `androidx.media3.exoplayer.hls.HlsPlaybackTimeline`, and the checked paths did not establish a license file. Treat it as behavior/design inspiration only; do not copy code.
+- Candidate LG-owned tests once the missing timeline contract is reconstructed: stable original↔playback time mapping across segment removal; gaps and discontinuities; leading/trailing cuts; no snap beyond episode end; segment lookup after mapping; live playlist refresh without stale position jumps.
+
+### 5. Subtitle/PCM and resolver boundaries
+- Confirmed the app's `SpeechAudioFile` is only the PCM-to-WAV writer. `PrefetchedAudioSubtitleTranslation` separately requires `AudioClipReader` for export and incremental PCM windows; WAV muxing alone cannot restore speech extraction.
+- Confirmed the MPV engine constructs `AudioSubtitleTranslation` around `BufferedPlaybackPcmCapture(player.getPlaybackPcmCapture())`; this is a separate live capture path from prefetch clip extraction. Keep the two APIs separate in recovery planning.
+- Rechecked Source and ParseJob: Source uses playback sequence tokens and rejects stale extractor results; ParseJob has a one-shot completion gate, timeout, request cancellation and WebView release. Avoid adding another parallel resolver/retry layer before finding a concrete uncovered failure case.
