@@ -453,3 +453,20 @@ Use this source tree for call-site behavior, not as proof of a self-contained re
 - The fallback reuses the existing PlaybackSnapshot capture/restore path and the existing per-media guard. The guard resets only when a new media item starts, preventing repeated engine-switch loops.
 - Network, HTTP, manifest/container parsing, timeout, and general unspecified errors remain excluded and continue through existing error/refresh handling.
 - Code commit: `d29c65e6ea429a8762154fa05750b76f83c52cee`. It is not compile-verified yet. Latest workflow run 49057724763 is queued; no APK artifact is available.
+
+## 2.6 CI compile evidence (run 49104702638, 2026-12-13)
+
+The latest CI run checked out head `51e0a20a3bb274f8ebc9617bcf6032778d05c11c`. BuildSrc unit tests, playback/parse cancellation-gate tests, MPV input diagnostics, and Media3 dependency/classpath diagnostics all completed successfully. The actual Android TV debug APK build then failed at `:app:compileLeanbackDebugJavaWithJavac`; APK upload was skipped and the run produced no artifact.
+
+The MPV input diagnostic explicitly reported all five expected integration inputs missing:
+- `app/libs/lib-mpvplayer-release.aar`
+- `app/libs/lib-decoder-ffmpeg-release.aar`
+- `app/src/main/java/androidx/media3/mpvplayer/MpvPlayer.java`
+- `app/src/main/java/androidx/media3/mpvplayer/MpvPlayerConfig.java`
+- `app/src/main/java/is/xyz/mpv/MPVLib.java`
+
+The Media3 dependency-insight checks for common, exoplayer, transformer, muxer, and decoder-ffmpeg configurations completed, but this did not provide the missing private/custom API implementations. The compiler stopped with 100 reported errors (Javac's configured display limit), including unresolved custom shared playback/subtitle/audio types and absent `androidx.media3.mpvplayer`, `androidx.media3.decoder.ffmpeg`, and `androidx.media3.exoplayer.iso` packages. The log also confirms standard `androidx.media3.muxer` classes are present, so that package should not be treated as wholly absent; remaining muxer-related failures must be checked by exact symbol.
+
+This run confirms that Gradle configuration, dependency resolution, build-logic tests, and cancellation-gate tests are no longer the immediate blockers. The immediate APK blocker remains source/API compilation. Do not add empty compatibility stubs or claim a native ABI failure: the build did not reach native packaging or device execution.
+
+Run: https://github.com/luo1762531/LG-TV-Player/actions/runs/49104702638
