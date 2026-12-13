@@ -470,3 +470,28 @@ The Media3 dependency-insight checks for common, exoplayer, transformer, muxer, 
 This run confirms that Gradle configuration, dependency resolution, build-logic tests, and cancellation-gate tests are no longer the immediate blockers. The immediate APK blocker remains source/API compilation. Do not add empty compatibility stubs or claim a native ABI failure: the build did not reach native packaging or device execution.
 
 Run: https://github.com/luo1762531/LG-TV-Player/actions/runs/49104702638
+
+
+## 2.7 WebHomeTV pinned player stack: candidate assessment (2026-12-13)
+
+Reviewed the WebHomeTV source at immutable commit `0eedf2f806dd569c95c82269945bb8ce30a5d495`, plus its `third_party/media-lock.json`, Media3 build script, MPV native build script, JNI build script, and Java MPV bridge.
+
+### Reusable engineering evidence
+- WebHomeTV records a pinned FongMi Media3 fork source commit `e3e922d5c01bc0b564849940fe589daf37360d15`, version `1.11.0-alpha01-fongmi`, and a checksum-locked patch list; its build script can produce local Maven artifacts. This is a stronger reproducibility model than copying opaque AARs.
+- It records exact MPV/FFmpeg/libplacebo/mpv-android source revisions and builds the native stack and JNI bridge separately for both ARM ABIs. Its JNI script explicitly expects the native prefix to be built first.
+- Its Java bridge has a Media3 `SimpleBasePlayer` adapter and `MpvPlayerConfig`; these are useful API/architecture references, not proof of binary compatibility with this app.
+
+### Hard incompatibilities; do not drop in
+- The inspected `MpvPlayer.java` is deeply coupled to WebHomeTV application classes (playback diagnostics, cache, ISO session, LUT, settings, file utilities, and other app-owned types). It is not a standalone reusable source file or AAR.
+- The WebHomeTV bridge does not provide the LG-specific shared audio-capture types `AudioPcmSource`, `PlaybackPcmCapture`, and `TimedPcmBuffer` in the inspected repository search. It also does not establish the complete LG subtitle transcript/selection/live-output contract.
+- Its native packaging and FFmpeg naming scheme differ from LG's runtime contract. WebHomeTV builds a coordinated renamed FFmpeg/MPV native set to avoid Media3 FFmpeg linker collisions; LG's runtime task currently expects its own AAR inputs and exact `libmpv.so` / `libplayer.so` payload contract. Copying only selected .so files or its AAR is unsafe.
+- WebHomeTV's documented baseline uses a newer Android/Gradle/SDK/NDK toolchain than the current LG branch; any fork baseline adoption needs an explicit toolchain compatibility check.
+
+### Decision
+Treat WebHomeTV as the leading **reproducible build and MPV JNI architecture reference**, not a drop-in dependency. Next technical step is a source-level diff of the locked Media3 fork against LG's pinned Media3 baseline, then an API-by-API proof that each required LG symbol is present with matching signatures. Separately map the WebHomeTV JNI public surface against LG's `MpvPlayerEngine` callsites and list required LG adapters. No source or binary has been copied into LG in this assessment; no license compatibility conclusion is implied beyond requiring a file-level review before reuse.
+
+References:
+- WebHomeTV repository: https://github.com/webhtv/webhtv/tree/0eedf2f806dd569c95c82269945bb8ce30a5d495
+- Locked Media3 source and patches: `third_party/media-lock.json`, `scripts/build_media_deps.sh`
+- Native/JNI build: `scripts/build_mpv_native.sh`, `scripts/build_mpv_player_jni.sh`
+- Bridge: `app/src/main/java/androidx/media3/mpvplayer/MpvPlayer.java`, `MpvPlayerConfig.java`
