@@ -978,3 +978,14 @@ Decision: keep Exo as the active engine. Continue to model two MPV integration o
 
 - AVBox source snapshot used for this review is pinned to `SyntaxJester/AVBox@61e8231eb76fe4de642281465e3f856001c1b41e`. Its `MPVLib.kt` loads `mpv` and then `player`; the native linker resolves the split FFmpeg and C++ runtime dependencies. The wrapper's `ensureEngine()` checks packaged ABI availability before initialization and configures Android GPU context, Surface attachment, cache, audio output, track properties and event observers.
 - This is useful for a future LG-native adapter checklist (single-process engine ownership, main-thread command serialization, Surface lifecycle, event/property observation, track selection and ABI availability fallback). It is not evidence of LG compatibility or a reproducible native toolchain.
+
+
+### Preferred MPV architecture reference: official mpv-android (MIT)
+
+- Reviewed `mpv-android/mpv-android@2353421a51399e751780e90ef594dd72f781ef26` (root MIT license). Its README explicitly says the project is an Android application, **not an importable AAR/module**; it recommends using `MPVLib`, `BaseMPVView` and native code as implementation references.
+- This is a cleaner legal starting point than the AGPL AVBox forks for an independently built LG engine adapter, subject to separate license review of every native dependency (mpv, FFmpeg, dav1d, libass, libplacebo, curl, fontconfig, etc.). MIT on the wrapper does not relicense those dependencies.
+- The native build is a first-class, separate build step, not just a Gradle dependency. `buildscripts/buildall.sh` builds the dependency chain and mpv per ABI; `Android.mk` links split FFmpeg libraries and `libmpv` into a small `libplayer.so` JNI bridge. `MPVLib` loads `mpv` then `player`; `BaseMPVView` demonstrates Surface lifecycle integration.
+- The build system explicitly sets `-Wl,-z,max-page-size=16384` and `APP_SUPPORT_FLEXIBLE_PAGE_SIZES := true`. Its build scripts document separate builds for `armv7l`, `arm64`, `x86`, and `x86_64`; NDK r30 is pinned in the reviewed snapshot.
+- The current source script still uses some moving Git branches for dependencies, so LG must add its own immutable source commit lock, checksums, license manifest, and artifact verification before claiming reproducibility.
+- This route matches the earlier AVBox findings but improves licensing posture and provides an upstream build process. It still requires LG to own the Media3 `Player` adapter, Java/Kotlin lifecycle, track mapping, network headers, subtitle integration, and fallback behavior. It does not restore FongMi's private Media3 contracts.
+- Decision: **prioritize an isolated LG-owned JNI/libmpv build experiment based on the MIT mpv-android architecture**, not an AAR hunt. Keep it in a separate module/CI job until both ABIs pass build, ELF/SONAME/DT_NEEDED/symbol checks, 16 KB alignment checks, and playback smoke tests. Do not merge native payloads into the app yet.
