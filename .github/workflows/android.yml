@@ -32,6 +32,33 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x gradlew
 
+      - name: Diagnose MPV integration inputs
+        shell: bash
+        run: |
+          echo "=== app/libs AAR inventory ==="
+          find app/libs -maxdepth 1 -type f -name '*.aar' -print 2>/dev/null | sort || true
+
+          echo "=== MPV runtime AARs expected by runtime/build.gradle ==="
+          for aar in app/libs/lib-mpvplayer-release.aar app/libs/lib-decoder-ffmpeg-release.aar; do
+            if [ -s "$aar" ]; then
+              echo "FOUND: $aar"
+              classes=$(mktemp)
+              unzip -p "$aar" classes.jar > "$classes" 2>/dev/null || true
+              jar tf "$classes" 2>/dev/null | grep -E 'androidx/media3/mpvplayer/(MpvPlayer|MpvPlayerConfig|MpvAndroidOptions|MpvDecoderMode|MpvSubtitleOptions|MpvLibrary)|is/xyz/mpv/MPVLib' || true
+              rm -f "$classes"
+            else
+              echo "MISSING: $aar"
+            fi
+          done
+
+          echo "=== MPV Java source entry points ==="
+          for source in \
+            app/src/main/java/androidx/media3/mpvplayer/MpvPlayer.java \
+            app/src/main/java/androidx/media3/mpvplayer/MpvPlayerConfig.java \
+            app/src/main/java/is/xyz/mpv/MPVLib.java; do
+            if [ -s "$source" ]; then echo "FOUND: $source"; else echo "MISSING: $source"; fi
+          done
+
       - name: Diagnose Media3 compile classpath
         run: |
           ./gradlew :app:dependencies --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
