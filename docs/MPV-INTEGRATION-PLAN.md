@@ -71,7 +71,7 @@ The `MpvNativeLibraries` helper contains ELF parsing and validation logic for AR
 
 **Important activation status:** `AbiApkPackaging.configureNativeLibraries()` currently contains an explicit comment that MPV native AAR verification is temporarily disabled because the AAR inputs are unavailable. Therefore, the helper's checks are present in source but are **not currently wired into the build and have not validated real MPV artifacts**. Do not describe them as a passing CI gate.
 
-The helper does **not currently parse or assert `DT_SONAME`**. SONAME validation remains an explicit acceptance gap. Before enabling the verifier, implement and test SONAME parsing and expected-name checks against the actual licensed native artifacts. Then re-enable the native verification task and verify both ABIs.
+The helper does **not currently parse or assert `DT_SONAME`**. SONAME validation remains an explicit acceptance gap. Android's Bionic linker documentation states that a shared object missing `DT_SONAME` can fail to load for apps targeting API 23 and later; `DT_NEEDED` entries should identify dependencies by the dependency library's SONAME, not by build-host paths. The generic ELF ABI specification marks `DT_SONAME` optional, but Android's runtime requirements are stricter for supported app targets. Therefore, the eventual verifier should require a valid, filename-matching SONAME for each packaged shared object and verify that each MPV/FFmpeg `DT_NEEDED` name matches the intended packaged library SONAME. Before enabling the verifier, implement and test these checks against the actual licensed native artifacts, then verify both ABIs.
 
 ## 5. CI acceptance gates
 
