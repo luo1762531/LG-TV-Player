@@ -858,3 +858,11 @@ No production source, Gradle dependency, binary, Runtime payload, or original `f
 - No Media3 coordinate, remote repository, AAR, MPV/FFmpeg native asset, or player engine was replaced in this pass.
 - The parser guard is the only product-code change in this follow-up.
 - PR #1 remains Draft/unmerged. No APK is claimed until CI completes and the actual missing dependencies are resolved.
+
+
+### Timestamped PCM contract extracted from the LG call sites
+
+- `AudioSubtitleTranslation` obtains `AudioPcmSource.Stream` from the active player tap. A stream carries a generation, period UID, format, and a `TimedPcmBuffer`; the queue token must equal the active capture token.
+- The consumer does not treat PCM as an un-timed byte stream. Each chunk has `startUs()`, `endUs()`, and `pcm()`; the translator gates chunks against current playback position and an allowed input lead, detects discontinuities, validates sample-duration versus media-time duration, and maps returned source-time offsets back onto the media clock.
+- Pause, buffering, end-of-item, seek, audio-track changes, period transitions, output passthrough/tunneling, and native-capture-unavailable states have explicit handling. Queue overflow is a playback-level failure, not something to silently drop and continue.
+- Therefore a future LG adapter must provide: stable capture-token ownership; period identity and generation changes; interleaved PCM format metadata (sample rate/channels/bytes per frame); timestamped chunk boundaries; bounded queue/backpressure and overflow reporting; discontinuity detection; listener teardown; and explicit output capability statuses. A basic `AudioProcessor` can tap PCM but does not by itself provide all of these lifecycle and timestamp guarantees.
