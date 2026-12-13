@@ -1097,3 +1097,48 @@ This section was checked against the current branch ref after the previous check
 - This pass is an audit/checkpoint only. No production Java/Kotlin, Gradle, AAR, JNI or FFmpeg payload was changed.
 - The tested code SHA above is distinct from later Markdown-only branch-head commits; do not attribute Run #70 to a documentation-only commit.
 - PR #1 remains open and Draft. The original `fongmi` branch remains untouched. No APK or installable artifact is claimed.
+
+
+## 2026-12-13 second continuation: dependency ownership and build provenance
+
+### 1. Media3 compile-classpath is present, but required API bytecode is absent
+
+- Re-read Run #70 dependency output. The classpath does resolve the pinned `androidx.media3:media3-common`, `media3-exoplayer`, decoder, datasource, UI and related artifacts at `1.11.0-alpha01-fongmi`; the rule explicitly selects the pinned FongMi build. This rules out the earlier theory that the standard Media3 coordinates are simply missing.
+- The same dependency report shows `media3-transformer` and `media3-muxer` still resolve to upstream `1.11.0-alpha01`, not the FongMi suffix.
+- The workflow's own cached-AAR inspection (`jar tf classes.jar`) prints the AAR inventory but finds none of its expected custom API signatures: `DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `TrackSelectionRestorer`, `HlsPlaybackTimeline`, `IsoDiscPreparation`, `SubtitleTrackInfo`, `AudioClipReader`, or `MpvPlayer`. The javac failure is therefore an API-ownership/artifact-content gap, not a coordinate-resolution gap.
+- Consequence: do not keep adding more ordinary Media3 modules or blindly pin every artifact to one version. Build an API ownership matrix first: (a) types expected from a patched Media3 module, (b) app-owned FongMi integration types that must be reimplemented independently, and (c) MPV-only types requiring a dedicated bridge. The upstream transformer artifact is a specific mismatch to resolve for `AudioClipReader`, but changing its version alone is not proven to provide that class.
+
+### 2. MPV Java bridge and standalone runtime are separate deliverables
+
+- Root `settings.gradle` intentionally does not include `:runtime`; `runtime/settings.gradle` is a separate standalone Gradle build with its own module profile selection. This is not itself a defect, but CI must explicitly build it with `-p runtime` when testing the runtime APK.
+- The main app consumes local AARs from `app/libs/*.aar`. Run #70 reports both `lib-mpvplayer-release.aar` and `lib-decoder-ffmpeg-release.aar` absent, and the expected app-side `MpvPlayer.java`, `MpvPlayerConfig.java`, and `MPVLib.java` entry points absent.
+- The separate MPV runtime profile uses compatibility ID `mpv-jni-ffmpeg-shared-v1` and packages `libmpv.so` plus `libplayer.so`; this runtime APK does not automatically supply the main app's missing Java player bridge. Keep these as two explicit build/test outputs.
+
+### 3. Native toolchain split must be preserved
+
+- The upstream MPV native lock at the pinned WebHTV revision specifies Android NDK `29.0.14206865` (r29).
+- The upstream Media3/nextlib lock specifies NDK `28.2.13676358` for the FFmpeg/nextlib build. These are distinct native build pipelines. Do not globally change the app or nextlib NDK to r29 just to satisfy MPV; pin the NDK per native build and record which AAR was produced by which toolchain.
+- The upstream MPV builder lock also pins FongMi mpv-android, FFmpeg 9.0.1-fongmi and libplacebo, which gives a reproducible source route. It does not mean those native binaries have already been built or validated in this repository.
+
+### 4. Multi-source test evidence, with a CI caveat
+
+- Run #70 did execute `:catvod:testDebugUnitTest` and the task ended successfully. The CI log does not print individual test names or counts, and the test XML report is not uploaded, so it is not possible to independently confirm from that run that every race test was executed. The test source `CancellationRegistryTest` is present on the tested code SHA and contains a 200-iteration registration-vs-cancel race.
+- Keep the Android WebView lifecycle integration tests as the next gap: queued creation vs stop, renderer process gone, nested-child stop, and single callback after timeout/success.
+
+### 5. APK gate
+
+- CI currently validates build logic, CatVod unit-test task, dependency graph, duplicate classes and AAR inventory before javac. The actual app Java compile still fails; the separate MPV runtime APK has not yet been built, and no installable artifact exists.
+
+### Updated next-step order
+
+1. Generate the Media3/API ownership matrix from every javac symbol and map each to its source repository/module and license.
+2. Prototype the LG-owned MPV Java/JNI contract independently of the runtime APK packaging; do not import WebHTV-specific bridge implementation wholesale.
+3. Build separate reproducible NDK r28.2 and r29 pipelines, then feed real ARM archives through the existing ELF/SONAME/DT_NEEDED/16-KiB verifier.
+4. Add a CI artifact upload for CatVod JUnit XML and Android WebView integration test reports, so test execution is auditable.
+5. Only after API and bridge inputs are present, rebuild Leanback and Mobile APKs and run device playback/remote-control acceptance tests.
+
+### Change boundary
+
+- This follow-up is still a source/dependency audit and documentation checkpoint. No production source, dependency version, native binary, or runtime package was changed.
+- The upstream lock files are used as reproducibility references, not as permission to copy closed implementation code or ship their binary artifacts without license and provenance review.
+- PR #1 currently targets the research base `repair/media3-baseline`, remains Draft and unmerged. The `fongmi` baseline remains untouched.
