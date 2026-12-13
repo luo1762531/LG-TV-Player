@@ -38,6 +38,9 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x gradlew
 
+      - name: Run build logic unit tests
+        run: ./gradlew -p buildSrc test --no-daemon --stacktrace --console=plain
+
       - name: Diagnose MPV integration inputs
         shell: bash
         run: |
