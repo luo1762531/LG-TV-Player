@@ -989,3 +989,15 @@ Decision: keep Exo as the active engine. Continue to model two MPV integration o
 - The current source script still uses some moving Git branches for dependencies, so LG must add its own immutable source commit lock, checksums, license manifest, and artifact verification before claiming reproducibility.
 - This route matches the earlier AVBox findings but improves licensing posture and provides an upstream build process. It still requires LG to own the Media3 `Player` adapter, Java/Kotlin lifecycle, track mapping, network headers, subtitle integration, and fallback behavior. It does not restore FongMi's private Media3 contracts.
 - Decision: **prioritize an isolated LG-owned JNI/libmpv build experiment based on the MIT mpv-android architecture**, not an AAR hunt. Keep it in a separate module/CI job until both ABIs pass build, ELF/SONAME/DT_NEEDED/symbol checks, 16 KB alignment checks, and playback smoke tests. Do not merge native payloads into the app yet.
+
+
+
+### CI run 70 result and next implementation boundary
+
+- Workflow run `49118505252` completed with **failure** at the Android TV Debug APK compile step; no APK artifact was uploaded. PR #1 remains open and Draft.
+- The following gates passed on the tested product head `93f0a94cd9b25e49412052b422f901c49baa5bad`: BuildSrc unit tests, playback/parse cancellation gate tests, MPV integration-input diagnostics, and Media3 compile-classpath diagnostics.
+- The Android Java compile still fails on absent custom contracts and integration modules. Representative unresolved imports include `androidx.media3.common.DecoderMode`, `DiscMenuController`, subtitle models (`SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`), `SubtitleTrackInfo`, `androidx.media3.mpvplayer.*`, `androidx.media3.decoder.ffmpeg`, `androidx.media3.exoplayer.iso`, and PCM capture interfaces (`AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`). This is not a Maven resolution outage: the classpath diagnostics passed, but the required custom API classes are not present in the locked artifacts.
+- The failure is therefore still an integration-source/API-boundary problem, not evidence that changing repository URLs or bumping the Media3 version will fix it. Do not paper over it with empty interfaces or no-op implementations.
+- The next safe Media3/subtitle slice is to extract only value models whose complete call-site semantics can be verified (offsets and immutable selection snapshots first), add focused unit tests, and keep transcript/live-output capabilities disabled until their real adapters exist. Subtitle content loading must preserve text-vs-bitmap cue distinctions and cancellation behavior.
+- MPV/FFmpeg remain an isolated native-build feasibility track: use the MIT mpv-android architecture as a reference, pin all moving native dependencies, emit a license/source lock, and validate both Android ABIs before connecting any engine code to the app.
+- Multi-source cancellation and page-generation gates passed in this run. The page-scoped URL reservation reset is included in the tested head; continue with regression coverage rather than broad parser rewrites.
