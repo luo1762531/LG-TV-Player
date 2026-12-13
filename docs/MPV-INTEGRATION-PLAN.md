@@ -419,3 +419,30 @@ The WebHTV Java `MpvPlayer` also does not expose the complete LG `MpvPlayerEngin
 ### 15.5 Multi-source boundary reaffirmed
 
 LG's existing `Source.Extractor` remains the intended extension point. It supports URL fetching, URI matching, and optional stop/exit lifecycle hooks. New source providers should implement that interface and be tested for cancellation, stale playback generations, headers/cookies, proxy routing, and TV focus/lifecycle behavior before registration.
+
+## 2.3 Follow-up: dependency and call-site provenance (2026-12-13)
+
+### Standard Media3 modules versus private player APIs
+
+The app now explicitly declares public Media3 1.11.0-alpha01 Transformer and Muxer artifacts. This is intended to satisfy standard muxer imports used by SpeechAudioFile (WavMuxer, BufferInfo, FileOutputStreamSeekableMuxerOutput, and MuxerException). Media3 1.11 release documentation describes dedicated WAV muxer support.
+
+This does not restore the private androidx.media3.transformer.AudioClipReader imported and instantiated by PrefetchedAudioSubtitleTranslation. Public artifact/API references reviewed in this pass do not establish that class. Keep its source implementation or a behavior-equivalent app-owned replacement as a separate blocker.
+
+### Public FongMi source is not a complete dependency lock
+
+Inspected FongMi/TV commit e31a664b0fe55dcce2a60de711247c4599d6168d:
+- settings.gradle has Google/Maven Central/JitPack and no visible Media3 composite build.
+- app/build.gradle does not declare the Media3/MPV custom module dependencies.
+- gradle/libs.versions.toml has no Media3 version or aliases.
+- app/libs contains only hook-release.aar and tvbus-release.aar.
+- App Java imports the custom Media3, MPV, subtitle and PCM API surface.
+
+Use this source tree for call-site behavior, not as proof of a self-contained reproducible build. Its custom API binary/source provenance still needs to be recovered.
+
+### Five-track follow-up
+
+1. Build: explicit public Transformer/Muxer aliases and app dependencies committed; CI 49056925451 was queued at last check, so no result yet.
+2. Media3 API: AudioClipReader remains a separate missing private API; standard Transformer dependency is not sufficient evidence.
+3. MPV: preserve Runtime APK architecture and existing payload/compatibility checks; do not replace with an arbitrary FFmpeg-version-mismatched AAR.
+4. Resolver/retry: LG already has extractor dispatch, parse timeout/cancellation, playback sequence guards, and a single DRM MPV-to-Exo fallback. Extend these rather than duplicate them.
+5. Subtitle/PCM: preserve live transcript, dual subtitle and PCM capture. Public subtitle parser references can help external files, but not replace private PCM capture or transcript extraction.
