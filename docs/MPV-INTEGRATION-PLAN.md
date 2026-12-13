@@ -53,9 +53,11 @@ Do not copy WebHTV app-level player classes wholesale: their constructor/configu
 
 ## 4.1 Current native verifier coverage and known gap
 
-The existing `MpvNativeLibraries` verifier parses ELF headers and program/dynamic segments, checks ARM32/ARM64 machine types, reads `DT_NEEDED`, rejects split FFmpeg dependencies, requires `libplayer.so` to depend on `libmpv.so`, and requires the MPV player/FFmpeg JNI libraries to depend on the unified `libffmpeg.so`. It also records the host `libc++_shared.so` SHA-256 digest.
+The `MpvNativeLibraries` helper contains ELF parsing and validation logic for ARM32/ARM64 machine types, `DT_NEEDED`, split FFmpeg rejection, the `libplayer.so` → `libmpv.so` dependency, unified `libffmpeg.so` dependencies, and the host `libc++_shared.so` SHA-256 digest.
 
-It does **not currently parse or assert `DT_SONAME`**. SONAME validation remains an explicit acceptance gap and must be implemented and tested against the actual licensed native artifacts before claiming that SONAME compatibility has been verified.
+**Important activation status:** `AbiApkPackaging.configureNativeLibraries()` currently contains an explicit comment that MPV native AAR verification is temporarily disabled because the AAR inputs are unavailable. Therefore, the helper's checks are present in source but are **not currently wired into the build and have not validated real MPV artifacts**. Do not describe them as a passing CI gate.
+
+The helper does **not currently parse or assert `DT_SONAME`**. SONAME validation remains an explicit acceptance gap. Before enabling the verifier, implement and test SONAME parsing and expected-name checks against the actual licensed native artifacts. Then re-enable the native verification task and verify both ABIs.
 
 ## 5. CI acceptance gates
 
