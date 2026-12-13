@@ -82,6 +82,26 @@ class MpvNativeLibrariesTest {
     }
 
     @Test
+    void rejectsDuplicateStringTableEntries() {
+        byte[] elf = syntheticElf(true, true)
+        // Re-tag DT_NEEDED as a second DT_STRTAB entry.
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putLong(208, 5L)
+        expectGradleFailure('Duplicate ELF DT_STRTAB') {
+            MpvNativeLibraries.soname(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
+    void rejectsDuplicateStringTableSizeEntries() {
+        byte[] elf = syntheticElf(true, true)
+        // Re-tag DT_NEEDED as a second DT_STRSZ entry.
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putLong(208, 10L)
+        expectGradleFailure('Duplicate ELF DT_STRSZ') {
+            MpvNativeLibraries.soname(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
     void rejectsSonameMismatch() {
         expectGradleFailure('ELF DT_SONAME mismatch for libexpected.so on arm64-v8a: libsample.so') {
             MpvNativeLibraries.requireSoname(syntheticElf(true, true), 'libexpected.so', 'arm64-v8a')
