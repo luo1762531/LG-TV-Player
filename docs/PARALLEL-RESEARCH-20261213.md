@@ -745,3 +745,37 @@ Android's official guidance states that Android 15 supports 16 KiB page-size dev
 For LG this remains a hard gate for both the external MPV Runtime APK and the host APK: do not enable native packaging verification based only on synthetic ELF fixtures, and do not infer compliance from an NDK version when consuming prebuilt AARs.
 
 No production source, Gradle dependency, binary, Runtime payload, or original `fongmi` branch was changed in this call-site audit. PR #1 remains Draft/open/unmerged; Run #63 remains failed with no APK artifact.
+
+
+## 2026-12-13 follow-up: fresh CI #67 and upstream dependency provenance
+
+### Fresh branch / PR / CI verification
+
+- Working branch head is `73d536fe11ddde0fc3cf9e5ed34c143f0c5ff609` (commit: `fix: reject overflowing ELF load address ranges`).
+- PR #1 remains open and Draft; no merge performed.
+- Latest inspected push workflow is run `49112511276` (job `151076442012`); the Android TV APK job failed and APK upload was skipped.
+- The build-logic and cancellation test steps passed. MPV input diagnosis and Media3 classpath diagnosis steps also completed, but Java compilation then failed because required custom Media3/FongMi symbols are absent.
+- The log explicitly reports missing packages/classes including `androidx.media3.decoder.ffmpeg`, `androidx.media3.exoplayer.iso`, `androidx.media3.exoplayer.text.SubtitleTrackInfo`, `androidx.media3.mpvplayer`, `androidx.media3.common.audio.AudioPcmSource`, `PlaybackPcmCapture`, and `TimedPcmBuffer`. These are not ordinary missing standard modules that can be fixed by adding Transformer/Muxer alone.
+
+### Upstream FongMi source provenance
+
+- Inspected the public `FongMi/TV` source tree at commit `e31a664b0fe55dcce2a60de711247c4599d6168d`. The current app sources import the same extended Media3 API surface as LG's branch, including MPV bridge classes, audio PCM capture, subtitle-track metadata, HLS playback timeline, ISO-disc preparation, and `AudioClipReader`.
+- At that inspected upstream commit, `app/build.gradle` does not declare the Media3 bundle or the custom MPV/FFmpeg AARs; the visible `app/libs` tree contains only `hook-release.aar` and `tvbus-release.aar`. Therefore the public source snapshot alone does not provide a reproducible binary dependency recipe for those APIs. Do not infer that public AndroidX Media3 artifacts contain these classes.
+- The upstream tree does include native MPV verification/build logic (`MpvNativeLibraries.groovy`, `VerifyMpvNativeTask.groovy`) and a Runtime MPV packaging path. These are useful architectural/provenance leads, but the matching binary inputs still need to be acquired from a traceable, license-compatible source and audited.
+- A broad GitHub search for `AudioPcmSource` did not find a matching AndroidX Media3 implementation; it returned unrelated C++/other-language projects. This reinforces that adding a guessed public dependency is unsafe.
+- The current public source reference is for investigation only. Do not copy GPL-3.0 source or substitute third-party fork code without file-level license and provenance review.
+
+### Updated five-workstream decisions
+
+1. **Media3:** stop adding unrelated public modules as a proxy for custom APIs. Build a symbol-to-artifact provenance matrix from exact imports and class definitions; first seek the matching FongMi binary/source revision, then decide whether to isolate a minimal LG-owned compatibility layer. Do not stub playback-critical APIs just to make javac green.
+2. **MPV:** retain the existing Runtime architecture. Inspect the upstream native verifier and package contract; require exact AAR hashes, ABI coverage, JNI class inventory, ELF dependencies, and C++ runtime compatibility before accepting an artifact.
+3. **FFmpeg:** keep unified-FFmpeg and ELF safety gates. No native artifact is approved merely because its version label looks close; compare SONAME/DT_NEEDED, exported symbols, ABI, and FFmpeg build configuration.
+4. **Multi-source parsing:** cancellation/completion unit tests passed in CI. Continue with lifecycle tests for WebView teardown, timeout-vs-success races, duplicate callbacks, and generation invalidation; no parser rewrite is justified by current CI evidence.
+5. **Subtitles/audio:** preserve subtitle translation and real PCM capture semantics. Treat `AudioPcmSource`/`TimedPcmBuffer` as unresolved engine integration contracts until their exact producer API is identified; do not silently downgrade real-time audio translation to file-only subtitle translation.
+
+### Safety / release status
+
+- No APK was produced by run `49112511276`.
+- PR #1 remains Draft and unmerged.
+- No production branch or FongMi upstream branch was modified.
+- Next implementation gate: establish the exact Media3/FongMi artifact provenance and MPV runtime input provenance before making a dependency or native binary change.
