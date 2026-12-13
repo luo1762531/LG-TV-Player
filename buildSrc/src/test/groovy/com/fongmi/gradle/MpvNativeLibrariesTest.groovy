@@ -113,6 +113,39 @@ class MpvNativeLibrariesTest {
     }
 
     @Test
+    void acceptsAlignedRelroEnd() {
+        byte[] elf = syntheticElf(true, true, true)
+        configureRelro(elf, true, 0x1000L, 0x3000L)
+        assertEquals(['libffmpeg.so'] as Set, MpvNativeLibraries.needed(elf, 'arm64-v8a'))
+    }
+
+    @Test
+    void acceptsRelroThatCoversRemainderOfWritableLoad() {
+        byte[] elf = syntheticElf(true, true, true)
+        configureRelro(elf, true, 0x4000L, 0x1000L)
+        assertEquals(['libffmpeg.so'] as Set, MpvNativeLibraries.needed(elf, 'arm64-v8a'))
+    }
+
+    @Test
+    void rejectsUnalignedRelroEndWithWritableDataFollowing() {
+        byte[] elf = syntheticElf(true, true, true)
+        configureRelro(elf, true, 0x1000L, 0x1800L)
+        expectGradleFailure('ELF PT_GNU_RELRO is not 16 KB safe') {
+            MpvNativeLibraries.needed(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
+    void rejectsRelroNotMappedByWritableLoad() {
+        byte[] elf = syntheticElf(true, true, true)
+        configureRelro(elf, true, 0x1000L, 0x1800L)
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putInt(64 + 4, 4)
+        expectGradleFailure('ELF PT_GNU_RELRO is not mapped by writable PT_LOAD') {
+            MpvNativeLibraries.needed(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
     void rejectsElfWithoutSoname() {
         expectGradleFailure('Missing ELF DT_SONAME') {
             MpvNativeLibraries.soname(syntheticElf(true, false), 'arm64-v8a')
@@ -230,7 +263,7 @@ class MpvNativeLibrariesTest {
         }
     }
 
-    private static byte[] syntheticElf(boolean wide, boolean includeSoname) {
+    private static byte[] syntheticElf(boolean wide, boolean includeSoname, boolean includeRelro = false) {
         byte[] table = '\u0000libffmpeg.so\u0000libsample.so\u0000'.getBytes('UTF-8')
 
         int headerSize = wide ? 64 : 52
@@ -250,17 +283,18 @@ class MpvNativeLibrariesTest {
         if (wide) {
             data.putLong(32, phoff)
             data.putShort(54, (short) phstride)
-            data.putShort(56, (short) 2)
+            data.putShort(56, (short) (includeRelro ? 3 : 2))
         } else {
             data.putInt(28, phoff)
             data.putShort(42, (short) phstride)
-            data.putShort(44, (short) 2)
+            data.putShort(44, (short) (includeRelro ? 3 : 2))
         }
 
         int load = phoff
         int dynamic = phoff + phstride
         data.putInt(load, 1)
         data.putInt(dynamic, 2)
+        if (wide) data.putInt(load + 4, 6) else data.putInt(load + 24, 6)
         if (wide) {
             data.putLong(load + 8, 0L)
             data.putLong(load + 16, 0L)
@@ -293,6 +327,27 @@ class MpvNativeLibrariesTest {
         putDynamic(data, cursor, wide, 0, 0)
         System.arraycopy(table, 0, bytes, stringsOffset, table.length)
         return bytes
+    }
+
+    private static void configureRelro(byte[] elf, boolean wide, long address, long memoryLength) {
+        ByteBuffer data = ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN)
+        int phoff = wide ? 64 : 52
+        int stride = wide ? 56 : 32
+        int position = phoff + 2 * stride
+        data.putInt(position, 0x6474e552) // PT_GNU_RELRO
+        if (wide) {
+            data.putLong(position + 8, 0L)
+            data.putLong(position + 16, address)
+            data.putLong(position + 32, 0L)
+            data.putLong(position + 40, memoryLength)
+            data.putLong(phoff + 40, 0x5000L) // PT_LOAD p_memsz
+        } else {
+            data.putInt(position + 4, 0)
+            data.putInt(position + 8, (int) address)
+            data.putInt(position + 16, 0)
+            data.putInt(position + 20, (int) memoryLength)
+            data.putInt(phoff + 20, 0x5000) // PT_LOAD p_memsz
+        }
     }
 
     private static void putDynamic(ByteBuffer data, int offset, boolean wide, long tag, long value) {
