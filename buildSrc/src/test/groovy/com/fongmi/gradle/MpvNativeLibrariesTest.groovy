@@ -269,7 +269,7 @@ class MpvNativeLibrariesTest {
         int headerSize = wide ? 64 : 52
         int phoff = headerSize
         int phstride = wide ? 56 : 32
-        int dynamicOffset = wide ? 176 : 128
+        int dynamicOffset = wide ? (includeRelro ? 232 : 176) : (includeRelro ? 160 : 128)
         int dynamicEntries = includeSoname ? 5 : 4
         int dynamicSize = dynamicEntries * (wide ? 16 : 8)
         int stringsOffset = dynamicOffset + dynamicSize
@@ -336,6 +336,7 @@ class MpvNativeLibrariesTest {
         int position = phoff + 2 * stride
         data.putInt(position, 0x6474e552) // PT_GNU_RELRO
         if (wide) {
+            data.putInt(phoff + 4, 6) // PF_R | PF_W on PT_LOAD
             data.putLong(position + 8, 0L)
             data.putLong(position + 16, address)
             data.putLong(position + 32, 0L)
