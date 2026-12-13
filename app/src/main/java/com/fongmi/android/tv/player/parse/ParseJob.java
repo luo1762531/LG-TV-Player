@@ -254,7 +254,12 @@ public class ParseJob implements ParseCallback {
         if (infinite != null) infinite.shutdownNow();
         infinite = null;
         executor = null;
-        for (ParseWebView webView : webViews) webView.release();
-        webViews.clear();
+        // WebView creation and destruction must stay on the main thread. Posting cleanup
+        // also serializes it after any startWeb runnable that has already passed its
+        // completion check; completion.cancel() prevents later runnables from adding views.
+        App.post(() -> {
+            for (ParseWebView webView : webViews) webView.release();
+            webViews.clear();
+        });
     }
 }
