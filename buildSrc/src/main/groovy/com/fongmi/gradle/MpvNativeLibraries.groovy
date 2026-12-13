@@ -44,8 +44,7 @@ class MpvNativeLibraries {
         requireSoname(library, name, abi)
         def dependencies = needed(library, abi)
         if (dependencies.any { it.contains('/') }) throw new GradleException("${name} contains a path-based DT_NEEDED entry for ${abi}")
-        if (!dependencies.contains('libffmpeg.so') || !Collections.disjoint(dependencies, SPLIT_FFMPEG)) throw new GradleException("${name} must use unified libffmpeg.so for ${abi}; rebuild native artifacts")
-        return dependencies
+        return validateUnifiedDependencies(name, dependencies, abi)
     }
 
     private static byte[] readLibrary(ZipFile archive, String name, String abi) {
@@ -103,9 +102,15 @@ class MpvNativeLibraries {
         }
     }
 
-    private static void requireSoname(byte[] bytes, String expected, String abi) {
+    static void requireSoname(byte[] bytes, String expected, String abi) {
         def actual = soname(bytes, abi)
         if (actual != expected) throw new GradleException("ELF DT_SONAME mismatch for ${expected} on ${abi}: ${actual}")
+    }
+
+    static Set<String> validateUnifiedDependencies(String name, Set<String> dependencies, String abi) {
+        if (dependencies.any { it.contains('/') }) throw new GradleException("${name} contains a path-based DT_NEEDED entry for ${abi}")
+        if (!dependencies.contains('libffmpeg.so') || !Collections.disjoint(dependencies, SPLIT_FFMPEG)) throw new GradleException("${name} must use unified libffmpeg.so for ${abi}; rebuild native artifacts")
+        return dependencies
     }
 
     private static Map readDynamic(ByteBuffer data, boolean wide, Map dynamic) {
@@ -113,16 +118,21 @@ class MpvNativeLibraries {
         long stringsSize = -1
         def names = []
         Long soname = null
+        boolean terminated = false
         int step = wide ? 16 : 8
         for (long position = dynamic.start; position + step <= dynamic.start + dynamic.length; position += step) {
             long tag = wide ? data.getLong((int) position) : data.getInt((int) position)
             long value = wide ? data.getLong((int) position + 8) : Integer.toUnsignedLong(data.getInt((int) position + 4))
-            if (tag == 0) break
+            if (tag == 0) {
+                terminated = true
+                break
+            }
             if (tag == 1) names.add(value)
             if (tag == 5) strings = value
             if (tag == 10) stringsSize = value
             if (tag == 14) soname = value
         }
+        if (!terminated) throw new GradleException('Unterminated ELF dynamic segment')
         return [strings: strings, stringsSize: stringsSize, names: names, soname: soname]
     }
 
@@ -130,7 +140,7 @@ class MpvNativeLibraries {
         long strings = dynamic.strings
         long stringsSize = dynamic.stringsSize
         def segment = loads.find { strings >= it.address && strings - it.address < it.length }
-        if (segment == null || stringsSize <= 0) throw new GradleException('Missing ELF string table')
+        if (segment == null || stringsSize <= 0 || stringsSize > segment.length - (strings - segment.address)) throw new GradleException('Missing or invalid ELF string table')
         int start = offset(segment.start + strings - segment.address, stringsSize, bytes.length)
         def result = new LinkedHashSet<String>()
         for (long name : dynamic.names) result.add(readDependency(bytes, start, stringsSize, name))
