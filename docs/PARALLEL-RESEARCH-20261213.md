@@ -647,3 +647,28 @@ No production source, binary, dependency version, runtime packaging rule or orig
 3. Keep the PCM capture requirement explicit for both Exo and MPV; do not silently degrade AI subtitles when an engine lacks PCM capture.
 4. Acquire exact pinned native archives and license notices before any binary import; run both-ABI ELF/JNI and device smoke checks.
 5. Restore missing private Media3 APIs through a reviewed source-pinned fork or LG-owned contracts; only then rerun Leanback and Mobile APK builds.
+
+
+## Run #63 and cancellation registry checkpoint — 2026-12-13 12:42 UTC
+
+- Workflow run #63: https://github.com/luo1762531/LG-TV-Player/actions/runs/49110303788
+- Head: `d3a7deafd181c33ee5eefdc46a051afe7f9019d0` on `repair/rtmp-classpath-fix`.
+- BuildSrc tests passed; CatVod playback/parse cancellation tests passed; MPV integration-input diagnostics passed; Media3 compile-classpath diagnostics passed.
+- `:app:assembleLeanbackDebug` still failed at `compileLeanbackDebugJavaWithJavac`, reaching javac's 100-error limit. APK upload was skipped; run artifacts list is empty.
+- The failure is not repository resolution: the diagnostic step completed successfully, but the resolved compile classpath does not provide the app's private API surface. The first 100 errors again include `DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, `DiscMenuState`, `PlayerTransferState.PlaybackSettings`, subtitle contracts (`SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `SubtitleTrackInfo`), PCM contracts (`AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `Pcm16MonoConverter`), `HlsPlaybackTimeline`, ISO package types, `MpvPlayer` / `MpvPlayerConfig`, `FfmpegMotionInterpolationController`, `AudioClipReader`, `MatroskaSubtitleFileReader`, `CueIndex`, and `TimeshiftTimeline`.
+- Do not interpret a successful dependency diagnostic as a successful API compile. Do not add empty stubs or package-shadow classes under `androidx.media3.*`.
+
+### Parse cancellation registry implementation
+
+- Added `catvod/src/main/java/com/github/catvod/utils/concurrent/CancellationRegistry.java` and `CancellationRegistryTest.java`.
+- `ParseJob` now uses the registry to synchronize request registration against `cancelAll()`. Tests cover post-cancel registration, completed-call removal, and 200 register-vs-cancel races.
+- Run #63 confirms BuildSrc and CatVod unit tests pass with this change. This verifies the registry abstraction and its integration at the unit-test level; it does not prove Android WebView creation/cleanup lifecycle correctness. Dedicated WebView factory/main-thread poster integration tests remain open.
+- This is a concurrency contract hardening; no prior deterministic production failure was demonstrated.
+
+### Next work after Run #63
+
+1. Keep PR #1 Draft/open/unmerged and keep the original `fongmi` branch untouched.
+2. Stop spending cycles on dependency URL changes: the pinned WebHTV Media3 source baseline resolves but does not include the LG private API contracts.
+3. Trace each missing API to its actual call sites and binary/source provenance. Separate pure app-owned value/contracts from Media3 internal extension points; only move contracts into an LG-owned namespace where all consumers can be adapted without changing behavior.
+4. Prioritize a real Exo compile path as well as MPV: restoring only MPV bridge classes cannot fix common PlayerManager/Exo compilation.
+5. Continue MPV lifecycle design, native Runtime provenance/ABI verification, timestamped PCM and subtitle behavior, and parser WebView lifecycle tests independently. No APK is available until a subsequent full compile and packaging pass succeeds.
