@@ -65,6 +65,15 @@ class MpvNativeLibrariesTest {
     }
 
     @Test
+    void rejectsDynamicSegmentVirtualAddressNotMappedByLoadSegment() {
+        byte[] elf = syntheticElf(true, true)
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putLong(64 + 16, 16384L)
+        expectGradleFailure('ELF PT_DYNAMIC is not mapped by PT_LOAD') {
+            MpvNativeLibraries.needed(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
     void rejectsDuplicateDynamicSegments() {
         byte[] elf = syntheticElf(true, true)
         ByteBuffer data = ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN)
