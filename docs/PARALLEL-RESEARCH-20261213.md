@@ -497,3 +497,32 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 - Android workflow Run #48, ID `49094370571`, started for code/test commit `8ed54b97d4598188b594e467565a4f12db913581`; it was observed in progress during this checkpoint. BuildSrc unit tests and app compilation have not yet been confirmed by this run.
 - The preceding code commit `d29c65e6ea429a8762154fa05750b76f83c52cee` corresponds to Run #44 and failed at app compilation. Documentation-only commits remain excluded by `paths-ignore: '**/*.md'`.
 - PR #1 remains Open/Draft/unmerged. `fongmi` remains untouched. No APK artifact is confirmed.
+
+
+## 2026-12-13 five-track checkpoint — Run #59 and compile dependency boundary
+
+### CI Run #59
+- Run #59: https://github.com/luo1762531/LG-TV-Player/actions/runs/49105973189
+- Head: `bc36f6f024ba0cf653f344112d9b692d36159686` (`test: correct ARM32 PT_DYNAMIC offset fixture`).
+- BuildSrc unit tests: passed. Playback/parse cancellation gate tests: passed. MPV integration input diagnostics: passed. Media3 compile-classpath diagnostics: passed.
+- `:app:assembleLeanbackDebug` still fails in `compileLeanbackDebugJavaWithJavac`; javac reaches its 100-error limit. APK upload is skipped and the run has no artifacts.
+- The ARM32 test fixture correction moved the changed field to the second program-header's `p_offset`; this fixed the fixture setup. It does not provide real AAR/ELF validation.
+- The failure remains source/API absence, not Gradle dependency resolution: missing symbols include `DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`/`DiscMenuState`, `PlaybackSettings`, `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `TrackSelectionRestorer`, `SubtitleTrackInfo`, `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `Pcm16MonoConverter`, `HlsPlaybackTimeline`, `CueIndex`, `AudioClipReader`, `TimeshiftTimeline`, ISO classes, and the `androidx.media3.mpvplayer` bridge.
+- The diagnostic steps passing means the configured public Media3 classpath is resolved; it does not mean it contains these private FongMi contracts.
+
+### Cross-engine contract split (verified at LG call sites)
+- **Shared engine-facing API:** `PlayerEngine` exposes decoder mode, disc menu controller, subtitle selection/content/offsets, subtitle track metadata/live output, subtitle text/bitmap observers, translated subtitle insertion, audio channel count and output-change callbacks. Both `ExoPlayerEngine` and `MpvPlayerEngine` implement this interface.
+- **Exo implementation:** `ExoPlayerSession` and `ExoSubtitleController` provide libass session/view binding, transcript session, secondary subtitle behavior, PCM capture processor, ISO navigation and preload/end-trim integration. Restoring MPV classes alone cannot make Exo compile.
+- **MPV implementation:** `MpvPlayerEngine` additionally calls bridge-specific methods for PCM capture, audio passthrough, Dolby Vision policy, GPU Next/Vulkan output, motion interpolation, disc data-source factory, EDL, end trim, subtitle content loader/retry, secondary subtitle control, live text/bitmap output and scripts.
+- **Subtitle-file loader:** LG's `SubtitleFileContent` implements `MpvSubtitleContentLoader` but delegates actual loading to `DefaultSubtitleContentLoader`; both types are absent from the compile classpath. This is a concrete shared loader contract, not an optional MPV-only helper.
+- **Timeshift/HLS/audio clip:** `TimeshiftPlayback` consumes `TimeshiftTimeline`; prefetched audio translation consumes HLS timeline, Matroska cue index and `AudioClipReader`. These need independent behavioral contracts and tests, not aliases to a generic Media3 Timeline.
+- **Implementation decision:** Do not add package-shadow classes under `androidx.media3.*` just to clear javac. The safer migration is an LG-owned namespace for app-level contracts, then adapt Exo and MPV consumers in separate reviewed changes. For Media3-internal extension points (ISO/HLS/Matroska/Transformer), use a source-pinned, license-reviewed fork or explicit upstream patches with reproducible artifacts. Keep feature behavior and tests before removing old symbols.
+
+### Current five-track status
+1. Media3: classpath resolution is healthy; private API/source implementation is still the primary compile blocker.
+2. MPV: Java bridge AAR/classes and matching runtime/native inputs remain absent; no drop-in substitute established.
+3. ELF/FFmpeg: synthetic ELF32/ELF64 parser tests pass in Run #59; real AAR verification remains unperformed.
+4. Multi-source: Source generation/cancellation and ParseJob completion/timeout/call/WebView cleanup tests pass; no new production race demonstrated in this run.
+5. Subtitle/audio/APK: required subtitle, PCM, HLS, Matroska and ISO contracts remain absent; APK not generated.
+
+- PR #1 remains Open/Draft/unmerged; branch remains `repair/rtmp-classpath-fix`. Do not merge and do not modify the original `fongmi` branch.
