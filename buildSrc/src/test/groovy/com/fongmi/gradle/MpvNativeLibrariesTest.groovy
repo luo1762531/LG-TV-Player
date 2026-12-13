@@ -47,6 +47,27 @@ class MpvNativeLibrariesTest {
     }
 
     @Test
+    void rejectsDuplicateDynamicSegments() {
+        byte[] elf = syntheticElf(true, true)
+        ByteBuffer data = ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN)
+        // Retag the PT_LOAD header as a second PT_DYNAMIC header.
+        data.putInt(64, 2)
+        data.putLong(64 + 40, elf.length)
+        expectGradleFailure('Duplicate ELF PT_DYNAMIC segment') {
+            MpvNativeLibraries.needed(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
+    void rejectsSegmentFileSizeLargerThanMemorySize() {
+        byte[] elf = syntheticElf(true, true)
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putLong(64 + 40, elf.length - 1L)
+        expectGradleFailure('Invalid ELF segment file/memory size') {
+            MpvNativeLibraries.needed(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
     void rejectsLoadSegmentBelow16KbAlignment() {
         byte[] elf = syntheticElf(true, true)
         ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putLong(64 + 48, 4096L)
@@ -198,18 +219,22 @@ class MpvNativeLibrariesTest {
             data.putLong(load + 8, 0L)
             data.putLong(load + 16, 0L)
             data.putLong(load + 32, bytes.length)
+            data.putLong(load + 40, bytes.length)
             data.putLong(load + 48, 16384L)
             data.putLong(dynamic + 8, dynamicOffset)
             data.putLong(dynamic + 16, dynamicOffset)
             data.putLong(dynamic + 32, dynamicSize)
+            data.putLong(dynamic + 40, dynamicSize)
         } else {
             data.putInt(load + 4, 0)
             data.putInt(load + 8, 0)
             data.putInt(load + 16, bytes.length)
+            data.putInt(load + 20, bytes.length)
             data.putInt(load + 28, 16384)
             data.putInt(dynamic + 4, dynamicOffset)
             data.putInt(dynamic + 8, dynamicOffset)
             data.putInt(dynamic + 16, dynamicSize)
+            data.putInt(dynamic + 20, dynamicSize)
         }
 
         int cursor = dynamicOffset
