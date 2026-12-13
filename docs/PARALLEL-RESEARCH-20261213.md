@@ -25,6 +25,14 @@ The WebHomeTV Maven repository is useful for the standard patched Media3 and Nex
 
 Reference: https://github.com/webhtv/webhtv/tree/0eedf2f806dd569c95c82269945bb8ce30a5d495
 
+#### API provenance check — important
+
+The WebHomeTV `third_party/media-lock.json` pins a separate Media3 source fork: `fish2018/webhtv`, branch `media/release-1.11.0-alpha01-fongmi`, commit `e3e922d5c01bc0b564849940fe589daf37360d15` (2026-07-06). This branch is a patched AndroidX Media3 source tree, not the private app API layer used by the current LG player code.
+
+Inspection of that fork's module/source tree confirms it contains standard modules such as `decoder_ffmpeg`, `exoplayer_hls`, `muxer`, and `transformer`, but it does not define the missing LG contracts listed above. Its `PlayerTransferState` source has no nested `PlaybackSettings`; the public fields cover the standard playback state and `TrackSelectionParameters`. The current public `FongMi/media` main tree (updated 2026-12-10) also contains the standard Media3 modules but none of the missing private class files. The separate `androidx.media3.mpvplayer` package is app-owned in WebHomeTV, not a Media3 library module.
+
+This changes the recovery plan: simply pointing LG at WebHomeTV's Maven repository or rebuilding that July Media3 fork cannot satisfy the full December LG source API. Standard Media3 modules can be restored from the matching fork, but private playback, subtitle/PCM, ISO, HLS timeline, and motion-interpolation contracts need their own exact source provenance or a deliberate LG-owned implementation/refactor. Keep all behavior-bearing contracts intact; no same-package empty stubs.
+
 Next action: recover a source revision/artifact set that actually contains each required class, or design a type-by-type LG-owned compatibility refactor. Keep behavior-bearing subtitle transcript and PCM capture APIs intact; do not add empty stubs or silently downgrade features.
 
 ### 2. MPV engine and Runtime integration
