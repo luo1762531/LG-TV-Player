@@ -381,3 +381,41 @@ The existing `Source.Extractor` interface is still the lowest-risk integration p
 ### 14.6 Rejected compatibility shortcut
 
 The Apache-2.0 `zhoujck/DIY_TvBox` reference contains a patch that adds no-op runtime setters, and its `FfmpegMotionInterpolationController` always reports unsupported/inactive. Its subtitle loader can parse external subtitle files, but its transcript session explicitly returns null for the playable transcript path. These are useful diagnostic examples of partial compatibility shims, not acceptable substitutes for LG's advertised playback features. Do not adopt them as a way to make the build green.
+
+
+## 15. CI #39 result and source-availability cross-check (2026-12-13)
+
+### 15.1 CI #39
+
+Run `49055039711` completed with failure at `compileLeanbackDebugJavaWithJavac`.
+
+- All 16 `MpvNativeLibrariesTest` tests passed, including both new 16 KB PT_LOAD alignment rejection cases.
+- Java compilation still reports 100 errors.
+- The missing groups are unchanged: `androidx.media3.mpvplayer`, `androidx.media3.decoder.ffmpeg`, `androidx.media3.exoplayer.iso`, `androidx.media3.transformer`, `androidx.media3.muxer`, subtitle APIs, and PCM capture/queue APIs.
+- No APK artifact was uploaded.
+
+The alignment parser change is verified at unit-test level; it does not fix the independent missing Media3/MPV compile inputs.
+
+### 15.2 Exact Media3 source fork check
+
+The public Apache-2.0 `FongMi/Media` release branch currently resolves to commit `2bc207851df311340767e913931ca7b28cab1794` and declares Media3 `1.11.0`. It contains source modules for `decoder_ffmpeg`, `transformer`, and `muxer`, but the inspected source tree does not contain the LG-required custom classes such as `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `DiscMenuController`, `TimedPcmBuffer`, `AudioPcmSource`, `FfmpegMotionRenderersFactory`, or an `exoplayer_iso` module.
+
+The LG dependency version is `1.11.0-alpha01-fongmi`, which is not the same version as that public release branch. Therefore, building the public Media fork's modules is a possible source for some standard Media3 artifacts, but it is not a full recovery path for the private/custom API surface and must not be substituted without compatibility work.
+
+A global public-source search for the exact custom types did not locate their implementation in the inspected public Media3 source fork. The only app-owned replacement example found for the subtitle value objects was NewTV2's GPL-3.0 `compat` package; it lacks LG's secondary-selection behavior and is not a drop-in replacement.
+
+### 15.3 NextLib ABI lock confirmed
+
+The WebHTV media lock pins NextLib commit `6ff6cf9d0820382b3c233d018c52e4163b09d345` and the custom r5 coordinate, but the published build lock records only `arm64-v8a` and `armeabi-v7a`. The upstream source's four ABI filters must not be interpreted as proof that this exact custom artifact contains four ABIs. Inspect the actual AAR before claiming x86/x86_64 support.
+
+### 15.4 MPV JNI/native integration boundary
+
+The inspected WebHTV JNI reference has a clear native interface for context lifecycle, command/property access, Surface and OSD Surface lifecycle, observer registration, event delivery, logging, and asynchronous command replies. Its build script targets ARM64 and ARMv7 only and builds with a 16 KB maximum page size.
+
+However, its native packaging renames FFmpeg shared libraries to `libmv*` and `libmw*` and preloads them before `libmpv.so` and `libplayer.so`. LG's current Runtime verifier expects its own unified `libffmpeg.so` dependency contract and the host `libc++_shared.so` digest. The reference loader and split-library bundle cannot be copied into LG Runtime as-is.
+
+The WebHTV Java `MpvPlayer` also does not expose the complete LG `MpvPlayerEngine` contract. In particular, LG relies on app-facing subtitle retry/content, secondary subtitle selection, PCM capture, decoder mode, audio passthrough, Dolby Vision policy, and motion interpolation calls that need explicit implementations/adapters. The JNI reference is an interface guide, not a drop-in player.
+
+### 15.5 Multi-source boundary reaffirmed
+
+LG's existing `Source.Extractor` remains the intended extension point. It supports URL fetching, URI matching, and optional stop/exit lifecycle hooks. New source providers should implement that interface and be tested for cancellation, stale playback generations, headers/cookies, proxy routing, and TV focus/lifecycle behavior before registration.
