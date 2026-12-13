@@ -310,3 +310,38 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 - Tree comparison shows this shim package still does not provide LG's newer `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `Pcm16MonoConverter`, `HlsPlaybackTimeline`, `AudioClipReader`, or `TrackSelectionRestorer` contracts. It is therefore not a complete fix for the current LG compile log even before considering its no-op behavior.
 - `ctowl2018/NewTV2` is a second independent confirmation of the same constraint: it moved simple value types into app-owned compat classes and disabled MPV, while explicitly removing ISO navigation, subtitle transcript and secondary subtitles. It is GPL-3.0 and not a feature-preserving drop-in.
 - Decision: do **not** install the minimal shims or adopt the Lite branch wholesale. Keep them as an API map and negative test/reference. LG's next implementation must be split into (a) app-owned pure value contracts that can be recreated without Media3 internals, and (b) real engine-backed services that need full behavior. For the latter, either recover a compatible licensed full implementation/artifact set or implement and test LG-owned equivalents; no no-op placeholders in shipping playback paths.
+
+## 2026-12-13 additional five-track audit: upstream disclosure, DIY_TvBox, and exact CI symbols
+
+### Track 1 — Original dependency provenance (confirmed blocker)
+- Re-read FongMi/TV issue #817 and its owner reply. The issue asks for the missing lib-mpvplayer-release.aar, lib-decoder-ffmpeg-release.aar, FfmpegMotionInterpolationController, MpvPlayer.VideoOutputOption, SubtitleFontFile, and related PlayerView APIs. FongMi's owner reply on 2026-12-04 is explicit: "沒有開源哦 請參考其他 fork 倉庫" (not open source; refer to other forks).
+- This closes the question of whether simply searching the public FongMi/media branches will recover the official private AAR sources. No public-source provenance or reproducible official AAR build has been provided by upstream. Do not claim the original artifacts can be reconstructed from public Media3.
+- Reference: https://github.com/FongMi/TV/issues/817#issuecomment-7403543410
+
+### Track 2 — DIY_TvBox fork audit (useful partial implementation, not a drop-in)
+- Audited zhoujck/DIY_TvBox at commit 1ce2c56267cd743e2abc934f56ff36c6a03b0d4e. Root LICENSE is Apache-2.0; retain actual file-level attribution/license notices and verify nested source provenance before copying any code.
+- It contains an actual DefaultSubtitleContentLoader that downloads a selected external subtitle through Media3 DataSource and parses supported formats using DefaultSubtitleParserFactory; it also contains a SubtitleTranscriptSession with background loading, per-track cache, retry and offset handling.
+- However, its own source comments explicitly say SubtitleTranscriptSession.forMediaItem() returns null, so the transcript-as-playable-track path remains inactive. The loader covers a parsed subtitle-content dialog path, not the full FongMi subtitle transcript/MPV contract.
+- Its FfmpegMotionInterpolationController is a compile-only shim: reports UNSUPPORTED/INACTIVE, returns immediate completion for target FPS and does not perform interpolation. The repo search found no implementations for DiscMenuController, AudioPcmSource, PlaybackPcmCapture, HlsPlaybackTimeline, IsoDiscPreparation, or AudioClipReader in that fork.
+- Decision: do not adopt its fork wholesale. Treat its subtitle file parser/cache as a behavior reference only; independently review cancellation, file size limits, parser support, bitmap cues and selected-track identity before considering an LG-owned equivalent.
+
+### Track 3 — Subtitle and PCM API boundary
+- The DIY subtitle loader proves that a useful subset of subtitle-content extraction can be implemented with public Media3 parser APIs, but it does not solve transcript playback, embedded-track extraction, MPV subtitle content, secondary subtitles or full cue/offset lifecycle.
+- The PCM types remain absent from the audited public forks. Keep real-time PlaybackPcmCapture and prefetched AudioClipReader as separate required paths. Do not substitute a file WAV muxer or a no-op capture class.
+- Before implementation, define independent tests for selected track identity, cue PTS/duration, external-vs-embedded sources, subtitle delay, item changes during background loads, cancellation, retries and PCM timestamp continuity.
+
+### Track 4 — HLS timeline and ISO navigation
+- Exact-symbol searches found the FongMi HlsPlaybackTimeline and IsoDiscPreparation references in the app, but no matching implementation in the audited DIY_TvBox source. A separate HLS proxy project has a similarly named timeline abstraction, but it is app-specific and not a Media3 drop-in.
+- Keep the existing LG source-generation/cancellation boundary. If an LG-owned HLS timeline is needed, model playlist sequence/discontinuity/PDT mapping and ad-cut boundaries explicitly; do not transplant an unrelated same-name class.
+- ISO/BD navigation remains an engine-backed capability, not a data-class shim. No safe complete public implementation was established in this pass.
+
+### Track 5 — CI log and repository guardrails
+- Re-downloaded Run #44 job logs. The failure is still Java compilation in :app:assembleLeanbackDebug, with missing symbols including TimedPcmBuffer, MpvPlayer, DiscMenuController, DecoderMode, SubtitleSelectionState, SubtitleContent, SubtitleOffsets, SubtitleTrackInfo, CueIndex, HlsPlaybackTimeline, AudioClipReader, DefaultSubtitleContentLoader, MpvSubtitleContentLoader, TimeshiftTimeline, and the ISO package. Build ended BUILD FAILED; APK upload was not reached.
+- Current PR head is 1233e5bfaac2fca3a68b189418163e0ebd15ab5d; PR #1 remains Open + Draft + unmerged. The only recorded Android build is Run #44 on older source SHA d29c65e6ea429a8762154fa05750b76f83c52cee, failed. Markdown-only documentation updates are ignored by the Android workflow's paths-ignore: '**/*.md', so this research commit will not create a new build result.
+- Main fongmi remains 629ab68c2343457d1e323a2e786a9f0767a3b0ca. No production Java/Kotlin/native source was changed in this audit.
+
+### Updated decision
+- Original FongMi private AARs are not publicly open-sourced. Do not spend more cycles searching public Media3 mirrors for them.
+- Use DIY_TvBox only as a narrowly scoped subtitle parser/cache reference after file-level license/provenance review. Reject its motion shim and do not assume its app-owned tree is a complete Media3 fork.
+- Continue the five workstreams with the goal of preserving the full feature surface: (1) map each compile symbol to its consumer and minimum behavior contract; (2) implement app-owned value contracts where safe; (3) design/test subtitle and PCM services independently; (4) keep HLS and ISO as real timeline/navigation work; (5) add compile gates and regression tests before enabling any native payload.
+- No no-op placeholders, no deletion of subtitle/PCM/ISO behavior, no MPV bridge substitution without method-level compatibility, no PR merge, and no claim of a generated APK.
