@@ -129,6 +129,8 @@ class MpvNativeLibraries {
         long stringsSize = -1
         def names = []
         Long soname = null
+        boolean hasStringTable = false
+        boolean hasStringTableSize = false
         boolean terminated = false
         int step = wide ? 16 : 8
         for (long position = dynamic.start; position + step <= dynamic.start + dynamic.length; position += step) {
@@ -139,8 +141,16 @@ class MpvNativeLibraries {
                 break
             }
             if (tag == 1) names.add(value)
-            if (tag == 5) strings = value
-            if (tag == 10) stringsSize = value
+            if (tag == 5) {
+                if (hasStringTable) throw new GradleException('Duplicate ELF DT_STRTAB')
+                hasStringTable = true
+                strings = value
+            }
+            if (tag == 10) {
+                if (hasStringTableSize) throw new GradleException('Duplicate ELF DT_STRSZ')
+                hasStringTableSize = true
+                stringsSize = value
+            }
             if (tag == 14) {
                 if (soname != null) throw new GradleException('Duplicate ELF DT_SONAME')
                 soname = value
