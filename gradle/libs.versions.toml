@@ -8,6 +8,7 @@ buildTools = "37.0.0"
 
 room = "2.8.5"
 media3 = "1.11.0-alpha01-fongmi"
+media3Published = "1.11.0-alpha01"
 exoplayerHdrUtils = "0.4.0"
 nextlib = "1.10.0-0.12.1-fongmi-softload-av3a-avs3-ffmpeg901-r5"
 
@@ -44,6 +45,8 @@ media3-extractor = { group = "androidx.media3", name = "media3-extractor", versi
 media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3" }
 media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 media3-ui-danmaku = { group = "androidx.media3", name = "media3-ui-danmaku", version.ref = "media3" }
+media3-transformer = { group = "androidx.media3", name = "media3-transformer", version.ref = "media3Published" }
+media3-muxer = { group = "androidx.media3", name = "media3-muxer", version.ref = "media3Published" }
 exoplayer-hdr-utils = { group = "com.suyashbelekar", name = "exoplayerhdrutils", version.ref = "exoplayerHdrUtils" }
 nextlib-media3ext = { group = "io.github.anilbeesetti", name = "nextlib-media3ext", version.ref = "nextlib" }
 palette = "androidx.palette:palette:1.1.0"
