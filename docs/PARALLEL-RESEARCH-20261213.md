@@ -373,7 +373,7 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 - Latest workflow is Run #46, ID `49071276365`, for the same head SHA. It completed with **failure**.
 - BuildSrc unit tests passed. `:catvod:testDebugUnitTest` passed, including the PlaybackGeneration and ParseCompletionGate tests. MPV integration-input diagnostics and the required Media3 compile-classpath/duplicate-class diagnostic step also passed.
 - The failure occurred only at `:app:assembleLeanbackDebug`; APK upload was skipped. Actions reports zero artifacts for Run #46. This is not an APK build.
-- The run's job-step summary is available, but the connector did not expose its raw job log; do not invent a new compiler-symbol inventory from the step summary.
+- The raw job log was subsequently retrieved (4,071 lines) and parsed; the exact 301 compiler error lines and distinct missing symbols are recorded in the Run #46 compiler-log extraction section below.
 
 ### Five-track source-level recheck
 1. **Media3/API:** PlayerManager and PlayerEngine still import the private FongMi contracts directly, including DiscMenuController/State, DecoderMode, PlaybackSettings, SubtitleContent/Offsets/SelectionState, SubtitleTrackInfo, HlsPlaybackTimeline, IsoDiscPreparation and AudioClipReader. Public Media3 dependency diagnostics being green does not supply these app-private classes. Continue with a call-site/API contract map and recover/implement real behavior, not empty classes.
@@ -395,3 +395,9 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 - The log also contains a non-fatal javac warning that `javax.annotation.meta.When` is absent (`unknown enum constant When.MAYBE`). It is not the build-stopping error; do not mistake it for the primary blocker.
 - This diagnostic confirms two separate recovery fronts: (a) private Media3/FongMi feature contracts (subtitle, PCM, HLS/ISO, decoder and track APIs); (b) the missing MPV bridge and FFmpeg renderer artifacts. Adding only public Media3 modules or a generic annotation jar cannot resolve these groups.
 - No APK artifact was uploaded. The correct next action is to source or implement each API behind its real behavior contract, then re-run compile; do not mass-generate placeholders.
+
+
+### Public-source search cross-check after Run #46
+- Repeated repository-wide symbol searches for `AudioPcmSource`, `AudioClipReader`, `SubtitleTrackInfo LiveOutput`, `HlsPlaybackTimeline`, `DiscMenuController` and `TimedPcmBuffer`.
+- Results for the Android Media3/FongMi-specific types resolve to FongMi app call sites (for example PlayerManager, PlayerEngine, MpvPlayerEngine, ExoPlayerEngine and audio translation consumers), not a public implementation artifact. Unrelated projects contain similarly named types in other languages or domains; those are not compatible evidence.
+- This reinforces that searching generic symbol names across GitHub is producing false positives rather than a usable dependency. Stop broad name-only searches; focus on recovering the exact upstream binary/source provenance or designing a tested LG-owned implementation from the actual consumers.
