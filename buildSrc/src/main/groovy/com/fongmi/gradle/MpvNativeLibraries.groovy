@@ -141,7 +141,10 @@ class MpvNativeLibraries {
             if (tag == 1) names.add(value)
             if (tag == 5) strings = value
             if (tag == 10) stringsSize = value
-            if (tag == 14) soname = value
+            if (tag == 14) {
+                if (soname != null) throw new GradleException('Duplicate ELF DT_SONAME')
+                soname = value
+            }
         }
         if (!terminated) throw new GradleException('Unterminated ELF dynamic segment')
         return [strings: strings, stringsSize: stringsSize, names: names, soname: soname]
