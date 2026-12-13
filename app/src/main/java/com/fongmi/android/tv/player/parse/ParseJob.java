@@ -15,6 +15,7 @@ import com.fongmi.android.tv.utils.WebViewUtil;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Json;
 import com.github.catvod.utils.Task;
+import com.github.catvod.utils.concurrent.CancellationRegistry;
 import com.github.catvod.utils.concurrent.ParseCompletionGate;
 import com.google.common.net.HttpHeaders;
 import com.google.gson.JsonElement;
@@ -26,8 +27,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -42,7 +41,7 @@ import okhttp3.Response;
 public class ParseJob implements ParseCallback {
 
     private final ParseCompletionGate completion = new ParseCompletionGate();
-    private final Set<Call> calls = ConcurrentHashMap.newKeySet();
+    private final CancellationRegistry<Call> calls = new CancellationRegistry<>(Call::cancel);
     private final List<ParseWebView> webViews;
     private ScheduledFuture<?> timeout;
     private ExecutorService executor;
@@ -113,7 +112,7 @@ public class ParseJob implements ParseCallback {
     private void jsonParse(Parse item, String webUrl, boolean fatal) throws Exception {
         Map<String, String> headers = getHeaders(item);
         Call call = OkHttp.newCall(item.getUrl() + webUrl, headers);
-        calls.add(call);
+        if (!calls.register(call)) return;
         try {
             if (completion.isCompleted()) return;
             try (Response res = call.execute()) {
@@ -248,8 +247,7 @@ public class ParseJob implements ParseCallback {
         completion.cancel();
         callback = null;
         if (timeout != null) timeout.cancel(false);
-        for (Call call : calls) call.cancel();
-        calls.clear();
+        calls.cancelAll();
         if (executor != null) executor.shutdownNow();
         if (infinite != null) infinite.shutdownNow();
         infinite = null;
