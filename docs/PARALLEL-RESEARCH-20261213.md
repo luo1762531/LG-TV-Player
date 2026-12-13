@@ -111,6 +111,20 @@ References:
 - https://github.com/mpv-android/mpv-android
 - https://github.com/Riteshp2001/mpvlibAndroid
 
+### AVBox source-level review (design reference only)
+
+The AVBox main branch tree confirms the previously identified modules are real, test-backed code paths:
+
+- `PlayUrlResolver`: JSON URL/header extraction, WebView sniffing, parser generations, timeout/cancellation and discovered-URL retry.
+- `PlaybackAttemptState` + `PlaybackRetryDelegate`: explicit state transitions for same-URL retry, source-line switch, engine/decode fallback, preserving progress, and stopping retry loops.
+- `KernelReusePolicy`: a small deterministic decision function that separates "kernel exists", "rebuild required", dedicated playback path, and cross-content reuse.
+- `EngineRenderersFactory`: renderer customization and codec selection separated from playback orchestration.
+- AVBox includes unit tests for attempt-state transitions, retry policy, ISO retry decisions and kernel reuse.
+
+These patterns are good architectural references for LG's existing `Source`/extractor and `PlayerEngine` layers. AVBox is AGPL-3.0; do not copy its implementation into the GPL-3.0 LG project without a specific license review. The current plan is to reproduce only the behavior contract independently and keep LG's own classes, tests, naming and architecture.
+
+Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/com/github/avbox/osc/player
+
 ### Build/PR state verified
 
 - `repair/rtmp-classpath-fix` is 51 commits ahead of `repair/media3-baseline`; it is not behind.
