@@ -821,3 +821,40 @@ No production source, Gradle dependency, binary, Runtime payload, or original `f
 
 - This investigation changed documentation only; no Gradle coordinate, remote repository, binary archive, native asset, or player implementation was changed.
 - PR #1 remains Draft/unmerged. No APK is claimed from this research pass.
+
+
+## 2026-12-13 follow-up: locked Media3 source-tree audit and parser generation guard
+
+### Media3 source audit closes an important ambiguity
+
+- Inspected the complete Git tree at the WebHTV app fork's exact lock target, `fish2018/webhtv@e3e922d5c01bc0b564849940fe589daf37360d15` (now reachable as the transferred `webhtv/webhtv` repository commit), and its recorded upstream Media3 source target `FongMi/media@2bc207851df311340767e913931ca7b28cab1794`.
+- Neither complete tree contains definitions for the app-imported extension types: `DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, `DiscMenuState`, `SubtitleTrackInfo`, `SubtitleContent`, `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `AudioClipReader`, `HlsPlaybackTimeline`, or `IsoDiscPreparation`.
+- The Media3 source tree does contain the standard `AudioProcessor` / `AudioProcessingPipeline` APIs and ISO classes under `exoplayer/source/iso`, but these are not equivalent to the missing app-specific contracts. This confirms that simply building the publicly locked Media3 fork will not satisfy the current FongMi app imports.
+- Consequence: do not change the Media3 Maven URL or version to `e3e922d5` expecting the missing symbols to appear. The real remaining options are (a) locate a separate, exact extension source/artifact revision with provenance, or (b) specify and implement LG-owned adapters/contracts in controlled groups, retaining behavior and tests. Some FongMi app imports appear to depend on code not present in the public Media3 source snapshots, so the public app snapshot alone is not a reproducible build recipe.
+
+### MPV reference contract is different from LG Runtime AAR packaging
+
+- At WebHTV app reference commit `0eedf2f806dd569c95c82269945bb8ce30a5d495`, the MPV Java bridge files exist: `MpvPlayer.java`, `MpvPlayerConfig.java`, and `is/xyz/mpv/MPVLib.java`. `MpvPlayer.java` is a large app-coupled player implementation importing WebHTV/FongMi app services, not a self-contained reusable Media3 module.
+- Its MPV library loader expects an app-assets bundle with a ten-library load order (`libc++_shared`, renamed FFmpeg components, `libmpv`, `libplayer`), whereas LG Runtime currently consumes two AAR files (`lib-mpvplayer-release.aar`, `lib-decoder-ffmpeg-release.aar`). The reference bridge is therefore architectural evidence only; it cannot be dropped into the Runtime payload unchanged.
+- WebHTV is GPL-3.0. Keep its source as a technical reference and do not copy app-coupled code or native binaries into LG without a file-level license/provenance decision and a compatible distribution plan.
+
+### Parser race fix implemented
+
+- In `ParseWebView`, `pageGeneration` is now volatile and every intercepted media/child-parse callback captures the page generation at request time.
+- The callback is delivered only on the main-thread post if the WebView is still active, not failed, still owns a callback, and its generation is unchanged. Old-page network requests can no longer submit a stale play URL or spawn a child parser after navigation.
+- Implementation commit: `5f1e3c9cfedf1b972919f95fde457bfc2f9f3d71`.
+- This is a narrowly scoped lifecycle guard; it does not rewrite parser routing, timeout policy, or cancellation semantics. CI run `49117150830` was started for this source change and must be checked before treating it as verified.
+
+### Updated five-track decisions
+
+1. **Media3:** public locked source and binary both lack the imported custom extension classes; continue provenance search or implement tested LG-owned compatibility contracts. No fake stub classes.
+2. **MPV:** reference asset-loader architecture and JNI build scripts are useful, but first decide whether LG keeps its Runtime AAR interface or moves to an app-assets bundle; no binary substitution.
+3. **FFmpeg:** retain the current unified-library ELF/SONAME/DT_NEEDED checks. The reference lock pins FFmpeg 9.0.1-FongMi and NDK 29, but those values are not proof of compatibility with LG's missing AARs.
+4. **Multi-source:** page-generation stale callback guard is implemented; next verify CI and add targeted lifecycle/race tests for timeout-vs-success and duplicate callbacks.
+5. **Subtitles/audio:** the public Media3 source has standard audio processors, not the required timestamped PCM capture contract. Design an LG-owned capture adapter only after documenting format, PTS, discontinuity, queue bounds, backpressure, and teardown semantics.
+
+### Current safety/release status
+
+- No Media3 coordinate, remote repository, AAR, MPV/FFmpeg native asset, or player engine was replaced in this pass.
+- The parser guard is the only product-code change in this follow-up.
+- PR #1 remains Draft/unmerged. No APK is claimed until CI completes and the actual missing dependencies are resolved.
