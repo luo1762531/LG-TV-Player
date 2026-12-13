@@ -80,10 +80,12 @@ class MpvNativeLibraries {
             throw new GradleException('Invalid ELF program header table')
         }
         def loads = []
+        def relros = []
         def dynamic = null
         for (int index = 0; index < count; index++) {
             int position = offset(headers + (long) index * stride, stride, size)
             int type = data.getInt(position)
+            int flags = wide ? data.getInt(position + 4) : data.getInt(position + 24)
             long start = wide ? data.getLong(position + 8) : Integer.toUnsignedLong(data.getInt(position + 4))
             long address = wide ? data.getLong(position + 16) : Integer.toUnsignedLong(data.getInt(position + 8))
             long length = wide ? data.getLong(position + 32) : Integer.toUnsignedLong(data.getInt(position + 16))
@@ -97,15 +99,20 @@ class MpvNativeLibraries {
                 if (alignment < 16384 || (alignment & (alignment - 1)) != 0 || (address % alignment) != (start % alignment)) {
                     throw new GradleException('ELF PT_LOAD is not 16 KB aligned')
                 }
-                loads.add([start: start, address: address, length: length, memoryLength: memoryLength, alignment: alignment])
+                loads.add([start: start, address: address, length: length, memoryLength: memoryLength, alignment: alignment, flags: flags])
             }
             if (type == 2) {
                 if (dynamic != null) throw new GradleException('Duplicate ELF PT_DYNAMIC segment')
                 dynamic = [start: start, address: address, length: length]
             }
+            if (type == 0x6474e552) {
+                if (relros.any { it.address == address }) throw new GradleException('Duplicate ELF PT_GNU_RELRO segment')
+                relros.add([address: address, memoryLength: memoryLength])
+            }
         }
         if (loads.isEmpty()) throw new GradleException('Missing ELF PT_LOAD segment')
         if (dynamic == null) throw new GradleException('Missing ELF dynamic segment')
+        validateRelro(relros, loads)
         offset(dynamic.start, dynamic.length, size)
         boolean mappedDynamic = loads.any { segment ->
             long fileOffset = dynamic.start - segment.start
@@ -120,6 +127,33 @@ class MpvNativeLibraries {
         }
         if (!mappedDynamic) throw new GradleException('ELF PT_DYNAMIC is not mapped by PT_LOAD')
         return [loads: loads, dynamic: [start: (int) dynamic.start, length: dynamic.length]]
+    }
+
+    private static void validateRelro(List relros, List loads) {
+        // PF_W marks a load segment that can contain writable data.
+        final int writable = 0x2
+        for (def relro : relros) {
+            long address = relro.address
+            long length = relro.memoryLength
+            if (address < 0 || length <= 0 || address > Long.MAX_VALUE - length) {
+                throw new GradleException('Invalid ELF PT_GNU_RELRO range')
+            }
+            long end = address + length
+            def containing = loads.find { segment ->
+                long segmentEnd = segment.address + segment.memoryLength
+                (segment.flags & writable) != 0 &&
+                        segmentEnd >= segment.address &&
+                        address >= segment.address &&
+                        end <= segmentEnd
+            }
+            if (containing == null) throw new GradleException('ELF PT_GNU_RELRO is not mapped by writable PT_LOAD')
+            long loadEnd = containing.address + containing.memoryLength
+            // If writable bytes follow RELRO in the same LOAD segment, its end must
+            // coincide with a 16 KiB page boundary to avoid protecting adjacent data.
+            if ((end % 16384L) != 0L && end != loadEnd) {
+                throw new GradleException('ELF PT_GNU_RELRO is not 16 KB safe')
+            }
+        }
     }
 
     static String soname(byte[] bytes, String abi) {
