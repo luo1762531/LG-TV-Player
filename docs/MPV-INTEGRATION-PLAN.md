@@ -522,3 +522,31 @@ This source-level comparison confirms the previous decision: WebHomeTV is a stro
 5. **Subtitle/APK:** LG's MPV engine depends on the missing PCM capture and subtitle transcript/live-output contracts; WebHomeTV's differently shaped subtitle controls do not satisfy them. The last Android TV CI run still fails at Java compilation, APK upload is skipped, and there is no installable artifact or real-device result.
 
 This is a documentation-only checkpoint. It does not trigger the Android workflow because Markdown files are ignored by the workflow path filter. Do not interpret this commit as a build/test result.
+
+
+## 2.10 External MPV Runtime native load graph (2026-12-13)
+
+A source-level read of `RuntimeModule`, `MpvUtil`, `PrepareRuntimeTask`, `AbiApkPackaging`, and `MpvNativeLibraries` confirms the intended split between the host APK and the external Runtime APK:
+
+- The external MPV Runtime APK stages exactly `libmpv.so` and `libplayer.so` for its selected ABI. It does not stage FFmpeg or `libc++_shared.so`.
+- The host LG APK is expected to provide the shared `libffmpeg.so` and `libc++_shared.so`. `RuntimeModule.createEntry()` constructs a native search path containing the Runtime APK's `lib/<abi>`, the host `nativeLibraryDir`, and the host APK's `!/lib/<abi>` path.
+- The Runtime metadata stores the SHA-256 of the host `libc++_shared.so`. `RuntimeModule.readHostCppSha256()` requires exactly this metadata entry, and `verifyHostLibrary()` checks the installed host APK's matching ABI library before native loading.
+- `RuntimeModule.loadLibraries()` loads the Runtime payload's declared library list in order: `libmpv.so`, then `libplayer.so`. The JNI bridge must therefore link against the same MPV runtime ABI, and the host FFmpeg/C++ libraries must be present and compatible in the host APK.
+- `PrepareRuntimeTask` verifies the MPV AAR and FFmpeg AAR together via `MpvNativeLibraries.hostLibraries()`; this checks the native dependency graph and records the C++ host digest. The main APK packaging verifier remains explicitly disabled until the actual AAR inputs are available.
+
+This means the required artifact relationship is not “copy every MPV/FFmpeg .so into the Runtime APK”. It is a coordinated host/runtime pair:
+
+1. Host APK: `libffmpeg.so` and the exact `libc++_shared.so` whose digest is recorded in Runtime metadata.
+2. Runtime APK: ABI-matched `libmpv.so` and `libplayer.so`, with the established compatibility ID `mpv-jni-ffmpeg-shared-v1`.
+3. Both archives: same ABI, compatible FFmpeg SONAME/DT_NEEDED graph, and the same C++ runtime digest.
+
+Do not enable release packaging by relaxing the disabled verifier. Re-enable it only after the real AARs are available and both ARM ABI archives pass the actual ELF checks.
+
+## 2.11 ARM32 ELF mapping regression coverage (2026-12-13)
+
+Added two synthetic ELF32 regression tests to complement the existing ELF64 PT_DYNAMIC mapping checks:
+
+- `rejectsArm32DynamicSegmentNotMappedByLoadSegment` changes the ELF32 PT_DYNAMIC file offset so it no longer maps to the same PT_LOAD-relative offset as its virtual address.
+- `rejectsArm32DynamicSegmentVirtualAddressNotMappedByLoadSegment` changes the ELF32 PT_DYNAMIC virtual address while retaining the file offset.
+
+These are parser regression tests only. They are not evidence that any real MPV/FFmpeg AAR or native library has passed validation. Android CI Run #58 is the validation run for this test-only change.
