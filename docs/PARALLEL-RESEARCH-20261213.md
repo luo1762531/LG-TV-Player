@@ -974,3 +974,7 @@ Decision: keep Exo as the active engine. Continue to model two MPV integration o
 - A second edge case remained after the stale-request guard: the five-URL dedupe/candidate budget was stored for the entire WebView lifetime. A legitimate top-level navigation could inherit the previous document's URL reservations and suppress the same media URL on the new page.
 - Commit `93f0a94cd9b25e49412052b422f901c49baa5bad` clears the synchronized URL set on each `onPageStarted`. This makes the dedupe set and `MAX_URLS=5` budget document-scoped, matching the generation guard. The existing stop-time cleanup remains.
 - This change is intentionally narrow; it does not alter child parser behavior, candidate matching, or the maximum number of candidates within one document.
+
+
+- AVBox source snapshot used for this review is pinned to `SyntaxJester/AVBox@61e8231eb76fe4de642281465e3f856001c1b41e`. Its `MPVLib.kt` loads `mpv` and then `player`; the native linker resolves the split FFmpeg and C++ runtime dependencies. The wrapper's `ensureEngine()` checks packaged ABI availability before initialization and configures Android GPU context, Surface attachment, cache, audio output, track properties and event observers.
+- This is useful for a future LG-native adapter checklist (single-process engine ownership, main-thread command serialization, Surface lifecycle, event/property observation, track selection and ABI availability fallback). It is not evidence of LG compatibility or a reproducible native toolchain.
