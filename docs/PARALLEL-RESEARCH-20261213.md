@@ -162,3 +162,20 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 - PlayerManager already preserves a playback snapshot and falls back MPV -> Exo for DRM-license acquisition failure exactly once per new media.
 - Exo error policy already recovers behind-live-window and requests URL refresh for bad HTTP status. MPV currently returns fatal for all errors; broader MPV -> Exo fallback is a candidate, but must first be classified/tested so network/source errors do not create misleading duplicate retries.
 - AVBox-style retry work should extend these existing state boundaries rather than introduce a second independent resolver or retry loop.
+## 2026-12-13 follow-up: CI truthfulness, MPV error contract, and audio extraction
+
+### CI diagnosis corrected
+- The earlier workflow's Media3 dependency diagnosis used `|| true` for every dependency command. Gradle's `dependencyInsight` can exit successfully while printing `No dependencies matching given input were found`; therefore the old green diagnostic step did not prove the required modules were on `leanbackDebugCompileClasspath`.
+- Updated `.github/workflows/android.yml` to require `androidx.media3:media3-common`, `media3-exoplayer`, `media3-transformer`, and `media3-muxer` to appear in dependencyInsight output, and made duplicate-class checking fail the step instead of silently passing.
+- A later CI run for the dependency changes is queued; no result is claimed until it actually runs.
+
+### MPV fallback narrowed to the bridge's observed error contract
+- Inspected the independent public MPV bridge source at webhtv commit `0eedf2f806dd569c95c82269945bb8ce30a5d495`. Its native decoder failures are surfaced as `PlaybackException.ERROR_CODE_DECODING_FAILED`; DRM unsupported and source/load errors use separate codes.
+- Narrowed LG's MPV-to-Exo fallback classifier to `ERROR_CODE_DECODING_FAILED` only, while retaining the existing one-shot per-media guard and DRM-license fallback. This avoids treating Exo-specific decoder initialization/query errors or Android codec-resource reclamation as proof that MPV failed.
+- This is a conservative compatibility contract based on a public reference bridge, not proof that the missing LG MPV runtime emits every identical code. Verify against the actual runtime once restored.
+
+### AudioClipReader provenance remains unresolved
+- `PrefetchedAudioSubtitleTranslation` requires `AudioClipReader.supports(MediaItem)`, constructor `(Context, MediaSource.Factory, sampleRate, bitrate, TrackSelectionOverride)`, `export(MediaItem,startMs,endMs,Consumer<File>,Consumer<ExportException>)`, and `readPcm(MediaItem,startMs,endMs,SpeechAudioWindows,completion,error)`; both ordinary clip export and incremental PCM streaming are required.
+- Global GitHub code search and the inspected public Media3 fork/source tree did not reveal an implementation of `androidx.media3.transformer.AudioClipReader`. It is not a standard public Media3 1.11 API. Do not claim that adding the official Transformer artifact supplies this class.
+- Official Media3 1.11 documentation confirms a separate Muxer API and the `WavMuxer` for PCM WAV output. This can support the final WAV-writing stage, but it does not implement timed source decoding, audio-track selection, HLS timeline mapping, or incremental PCM delivery.
+- Keep the existing subtitle translation pipeline intact. Next implementation decision requires either recovering the original private source/artifact or designing and testing an app-owned ExoPlayer PCM extraction pipeline that honors source headers, selected audio track, clipping, HLS and Matroska cue behavior.
