@@ -222,3 +222,22 @@ To avoid repeatedly blocking on unavailable FongMi AARs, three independent refer
 **Route decision:** do not wait for a vendor MPV AAR. Continue two tracks independently: (A) keep the existing ExoPlayer baseline and recover the standard Media3 source modules at the exact pinned revision where possible; (B) implement an LG-owned MPV bridge using MIT mpv-android as a technical reference while retaining the existing Runtime APK loading and ABI/hash validation. Treat OwnTV as a design reference only, not a source-copy candidate. Evaluate the Matinee AAR recipe separately and do not add it to dependencies until its Media3 version and native symbols are proven compatible.
 
 Useful public references: mpv-android README (MIT; not an AAR), OwnTV (GPL-3.0), matinee-ffmpeg README and pinned build recipe (Apache build scripts / LGPL FFmpeg), and AndroidX Media3's decoder_ffmpeg README (source build required).
+## 10. Concrete MPV bridge contract from MIT reference (2026-12-13)
+
+The current mpv-android master source (commit 2353421a51399e751780e90ef594dd72f781ef26; MIT) exposes a deliberately small native boundary that can guide an LG-owned adapter without importing the application:
+
+- lifecycle: `create(Context)`, `init()`, `destroy()`;
+- video output: `attachSurface(Surface)`, `detachSurface()`;
+- command/property access: `command(String[])`, typed get/set for int, double, boolean and string, plus `setOptionString`;
+- event integration: `observeProperty(name, format)`, property callbacks, event callbacks, and log callbacks;
+- optional utility: thumbnail capture.
+
+Its `BaseMPVView` demonstrates SurfaceHolder callbacks, deferred initial file loading, surface size propagation, and careful VO disable/enable around surface loss. It explicitly notes a potential race between disabling video output and detaching the Surface. LG must not copy its library loading unchanged: the reference statically loads `mpv` and `player` through `System.loadLibrary`, whereas LG must keep `RuntimeModule.MPV.load()` as the single owner of the Runtime APK, ABI, compatibility ID, host libc++ digest, load-order and restart checks.
+
+**LG adapter acceptance checklist:** define a serialized native-call thread; expose typed properties and observed events; handle surface create/change/destroy without racing native teardown; map load/play/seek/pause/stop and track selection; bridge subtitle/OSD and log events; make create/init/destroy idempotent; and test both ARM ABIs. Do not declare the MPV engine complete until the actual JNI/native build and TV surface lifecycle are verified.
+
+## 11. Media3 source-recovery feasibility
+
+The public FongMi/media `release` tree at commit 2bc207851df311340767e913931ca7b28cab1794 contains full source for `decoder_ffmpeg`, `muxer`, and `transformer`. The FFmpeg module's build script only enables native CMake when `src/main/jni/ffmpeg` exists; transformer depends on ExoPlayer, Effect, and Muxer; Muxer depends on Common and Container. Therefore these are not three isolated Java files that can safely be copied into the app: they are a version-coupled module graph with build-logic plugins and native prerequisites.
+
+LG's pinned artifact version is `1.11.0-alpha01-fongmi`, while the public FongMi/media `release` tree inspected here is a later `1.11.1` source line. Do not mix these versions in the same runtime. The practical next check is to locate the exact source tag/commit for the alpha fork and build only the required modules from that matching tree; if that exact source cannot be obtained, keep the standard Media3 baseline and isolate missing FongMi-only APIs behind a separately implemented adapter rather than silently swapping the whole dependency family.
