@@ -69,16 +69,25 @@ jobs:
           done
 
       - name: Diagnose Media3 compile classpath
+        shell: bash
         run: |
-          ./gradlew :app:dependencies --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
-          ./gradlew :app:dependencyInsight --dependency media3-common --configuration leanbackDebugCompileClasspath --no-daemon --console=plain --info || true
-          ./gradlew :app:dependencyInsight --dependency media3-exoplayer --configuration leanbackDebugCompileClasspath --no-daemon --console=plain --info || true
-          ./gradlew :app:dependencyInsight --dependency media3-transformer --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
-          ./gradlew :app:dependencyInsight --dependency media3-muxer --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
-          ./gradlew :app:dependencyInsight --dependency media3-decoder-ffmpeg --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
+          set -euo pipefail
+          ./gradlew :app:dependencies --configuration leanbackDebugCompileClasspath --no-daemon --console=plain
 
+          # dependencyInsight exits successfully even when no matching module exists.
+          # Assert the actual compile classpath contains each required published module.
+          for module in media3-common media3-exoplayer media3-transformer media3-muxer; do
+            output=$(./gradlew :app:dependencyInsight --dependency "$module" --configuration leanbackDebugCompileClasspath --no-daemon --console=plain)
+            printf '%s\n' "$output"
+            if ! grep -Eq "androidx\.media3:${module}:" <<< "$output"; then
+              echo "::error::Required androidx.media3:${module} is absent from leanbackDebugCompileClasspath"
+              exit 1
+            fi
+          done
+
+          ./gradlew :app:dependencyInsight --dependency media3-decoder-ffmpeg --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
           ./gradlew :app:dependencyInsight --dependency exoplayerhdrutils --configuration leanbackDebugCompileClasspath --no-daemon --console=plain || true
-          ./gradlew :app:checkLeanbackDebugDuplicateClasses --no-daemon --console=plain || true
+          ./gradlew :app:checkLeanbackDebugDuplicateClasses --no-daemon --console=plain
           for aar in $(find "$HOME/.gradle/caches/modules-2/files-2.1/androidx.media3" -type f -name '*.aar' 2>/dev/null); do
             classes=$(mktemp)
             unzip -p "$aar" classes.jar > "$classes" 2>/dev/null || true
