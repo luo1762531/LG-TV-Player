@@ -1001,3 +1001,34 @@ Decision: keep Exo as the active engine. Continue to model two MPV integration o
 - The next safe Media3/subtitle slice is to extract only value models whose complete call-site semantics can be verified (offsets and immutable selection snapshots first), add focused unit tests, and keep transcript/live-output capabilities disabled until their real adapters exist. Subtitle content loading must preserve text-vs-bitmap cue distinctions and cancellation behavior.
 - MPV/FFmpeg remain an isolated native-build feasibility track: use the MIT mpv-android architecture as a reference, pin all moving native dependencies, emit a license/source lock, and validate both Android ABIs before connecting any engine code to the app.
 - Multi-source cancellation and page-generation gates passed in this run. The page-scoped URL reservation reset is included in the tested head; continue with regression coverage rather than broad parser rewrites.
+
+
+## 2026-12-13 checkpoint: Run #70 and independent LGPL libmpv build route
+
+### CI evidence (run 49118505252)
+
+- Re-fetched the completed workflow job and decoded its logs. BuildSrc unit tests, playback/parse cancellation gate tests, MPV integration-input diagnostics, and Media3 compile-classpath diagnostics all passed.
+- `:app:compileLeanbackDebugJavaWithJavac` failed. The job log contains 300 compiler error lines; the first unresolved groups again include `DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController/State`, `PlaybackSettings`, subtitle model/output types, `TrackSelectionRestorer`, FFmpeg motion controller, HLS/ISO types, MPV bridge types, `AudioClipReader`, and timestamped PCM interfaces.
+- Artifact listing is empty and APK upload was skipped. Do not report an APK or a successful Android build.
+- Conclusion unchanged: dependency resolution is not the root cause. The locked public Media3 classpath does not contain the FongMi-private API surface imported by the application.
+
+### New independent native-build reference: Weebox LGPL libmpv pipeline
+
+- Reviewed `RimamashiroHina/Weebox` `android-libmpv/build.sh`, its workflow, and README. The build script pins mpv-android commit `fdf74f6830c47dbaa8a22ac79726e8303f1db5af` (2026-09-17 release) and applies two narrowly checked build-configuration changes: FFmpeg without GPL enablement and mpv with `-Dgpl=false`.
+- The script explicitly verifies FFmpeg `CONFIG_GPL=0` and `CONFIG_NONFREE=0`, mpv `HAVE_GPL=0`, checks each shared library's DT_NEEDED closure, checks 16 KB LOAD-segment alignment for 64-bit ABIs, emits SHA-256/version manifest data, and packages the corresponding source archive and patch. Its workflow builds arm64-v8a, armeabi-v7a and x86_64 separately.
+- This is a stronger independent reference for LG's isolated native pipeline than another prebuilt AAR: it demonstrates per-ABI reproducible-source packaging and explicit licensing/ELF gates. The upstream mpv-android README also explicitly says mpv-android is an app, not an importable AAR; native build is separate from Gradle.
+- It is **not** a drop-in for LG. Its output uses split FFmpeg shared libraries, while LG's current runtime verifier/compatibility contract expects the unified `libffmpeg.so` topology and `mpv-jni-ffmpeg-shared-v1`. It also does not provide LG's Media3 `Player` adapter or FongMi-private Java APIs.
+- The Weebox repository root did not expose a LICENSE file in the inspected paths. Its script's LGPL build checks are useful technical evidence, not a blanket permission to copy Weebox code or assume every transitive dependency is LGPL. No source or binaries were copied. Before reuse, audit every component license and decide whether LG should retain its unified FFmpeg ABI or deliberately migrate its runtime contract.
+
+### Five-track implementation checkpoint
+
+1. **Media3 compatibility:** keep the five missing API families separated by behavior. Next safe source slice remains LG-owned value models and adapters only after complete call-site semantics/tests are mapped; no empty classes or no-op behavior.
+2. **MPV Runtime:** keep current Runtime APK module and loader intact. Add a separate native-build feasibility job based on pinned mpv-android scripts, but first decide split-vs-unified FFmpeg contract and create immutable source/license lock. Exo remains active fallback.
+3. **FFmpeg:** keep existing verifier; extend its acceptance criteria to the chosen library topology. Require both ABI outputs, SONAME/DT_NEEDED closure, checksums and 16 KB checks before runtime packaging.
+4. **Multi-source:** Run #70 confirms BuildSrc and playback/parse cancellation gates pass. Existing page-generation guard and per-document URL reservation reset remain the selected implementation; next work is deterministic stale-page/concurrent-parse regression coverage, not a second resolver.
+5. **Subtitles/audio:** compiler evidence still confirms missing subtitle model/live-output and timestamped PCM contracts. Preserve text/bitmap distinction, secondary-track identity, generation/period binding, timestamps, backpressure and discontinuity semantics; do not substitute untimed PCM taps.
+
+### Scope guard
+
+- This checkpoint adds research evidence only. No production Java/Kotlin, Gradle dependency, AAR, JNI binary or FFmpeg payload changed.
+- PR #1 remains Draft and unmerged. The upstream `fongmi` branch remains untouched. No APK artifact exists for Run #70.
