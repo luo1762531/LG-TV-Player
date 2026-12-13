@@ -23,6 +23,10 @@ The previous GitHub Actions compile log contains missing packages and symbols fr
 
 Therefore, restoring only the two MPV AARs is not a complete solution. Likewise, switching to ordinary upstream Media3 artifacts alone does not provide the custom API surface.
 
+## 2.1 Upstream integration caveat
+
+The upstream `mpv-android` project explicitly states that it is an Android application, not an importable AAR/library module. Its `MPVLib`, view, and native code are reference material for an app-owned integration; adding an assumed Maven/AAR dependency is not a valid shortcut. Any source reuse must be checked against the exact upstream license and file-level notices.
+
 ## 3. Porting boundaries
 
 ### Keep LG-owned integration
