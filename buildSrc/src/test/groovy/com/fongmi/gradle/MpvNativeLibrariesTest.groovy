@@ -211,6 +211,25 @@ class MpvNativeLibrariesTest {
     }
 
 
+    @Test
+    void rejectsArm32DynamicSegmentNotMappedByLoadSegment() {
+        byte[] elf = syntheticElf(false, true)
+        // ELF32 PT_DYNAMIC p_offset must map to the same PT_LOAD-relative offset as p_vaddr.
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putInt(52 + 4, 129)
+        expectGradleFailure('ELF PT_DYNAMIC is not mapped by PT_LOAD') {
+            MpvNativeLibraries.needed(elf, 'armeabi-v7a')
+        }
+    }
+
+    @Test
+    void rejectsArm32DynamicSegmentVirtualAddressNotMappedByLoadSegment() {
+        byte[] elf = syntheticElf(false, true)
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putInt(52 + 8, 16384)
+        expectGradleFailure('ELF PT_DYNAMIC is not mapped by PT_LOAD') {
+            MpvNativeLibraries.needed(elf, 'armeabi-v7a')
+        }
+    }
+
     private static byte[] syntheticElf(boolean wide, boolean includeSoname) {
         byte[] table = '\u0000libffmpeg.so\u0000libsample.so\u0000'.getBytes('UTF-8')
 
