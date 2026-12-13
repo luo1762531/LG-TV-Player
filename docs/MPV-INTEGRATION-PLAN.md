@@ -60,6 +60,44 @@ References inspected:
 - `ctowl2018/NewTV2` engine contract: `app/src/main/java/com/fongmi/android/tv/player/engine/PlayerEngine.java`.
 - The current `FongMi/TV` source also imports the private Media3 types, but its inspected source tree does not include definitions for those types or the MPV player AARs; it is not sufficient by itself to restore this branch's missing dependency artifacts.
 
+## 2.3 Compile API ownership map (source-callsite verified)
+
+Inspection of the current `PlayerEngine`, `ExoPlayerEngine`, `MpvPlayerEngine`, `PlayerManager`, `AudioSubtitleTranslation`, and `SubtitleFileContent` sources shows that the missing APIs belong to different ownership layers. They must not be treated as one interchangeable "Media3 dependency" problem.
+
+| API family | Representative missing types | Current consumers | Correct recovery boundary |
+|---|---|---|---|
+| Shared playback contract | `DecoderMode`, `DiscMenuController`, `DolbyVisionOutputPolicy`, `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `TrackSelectionRestorer`, `SubtitleTrackInfo` | `PlayerEngine`, both engine implementations, `PlayerManager`, subtitle UI/translation | Recover the exact compatible fork API or perform a deliberate LG-owned contract refactor across all consumers. Do not add same-package stubs. |
+| Shared audio capture contract | `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `BufferedPlaybackPcmCapture` | `AudioSubtitleTranslation`, Exo audio processor path, MPV capture path | Recover the matching implementation and lifecycle semantics; a type-only substitute would not preserve capture/drain/status behavior. |
+| MPV-specific bridge | `MpvPlayer`, `MpvPlayerConfig`, `MpvDecoderMode`, `MpvEdl`, `MpvSubtitleContentLoader`, `AudioPassthroughChange`, `VideoOutputOption` | `MpvPlayerEngine`, `PlayerManager`, subtitle loader, MPV script/settings code | Build or adapt a license-reviewed JNI/player bridge that obeys LG's separate RuntimeModule loader. The MPV API AAR and Java entry points are currently absent. |
+| Exo/fork extensions | `FfmpegMotionInterpolationController`, `IsoDiscPreparation`, `IsoNavigationPlayerController`, `EndTrimMediaSource`, `SubtitleTrackInfo.LiveOutput` | `ExoPlayerEngine`, Exo subtitle/navigation/session code | Recover compatible fork modules or implement independently against the exact pinned ExoPlayer internals. These are not supplied by ordinary upstream Media3 artifacts. |
+| Media processing | `AudioClipReader`, `androidx.media3.muxer` types, FFmpeg decoder package | Audio/subtitle processing and FFmpeg paths | Trace the exact call signatures and native requirements before selecting a replacement. Do not add guessed artifact coordinates. |
+
+The shared playback and audio contracts cross both Exo and MPV engine implementations. In particular, the current MPV engine calls concrete methods on `MpvPlayer` for subtitle transcript retrieval/retry, live subtitle output, PCM capture, Dolby Vision policy, passthrough, video output, end trim, disc navigation, and motion interpolation. A compile-only stub would either fail at runtime or silently remove functionality.
+
+### Implementation decision
+
+1. Restore the exact shared fork API baseline (including source/revision and license) before trying to compile the existing two engines unchanged; or
+2. If that source is unavailable, design a separately reviewed LG-owned contract migration with explicit adapters for both engines, preserving current subtitle/audio behavior and feature capability reporting.
+
+Do not mix the two approaches by recreating `androidx.media3.*` classes locally while retaining binary calls into AARs compiled against the original definitions.
+
+## 2.4 JNI source candidate and integration mismatch
+
+The WebHTV repository documents a maintained `third_party/mpv-player-jni` bridge and a reproducible native build script. The bridge directory carries its own MIT license notice, and its README identifies the FongMi mpv-android source baseline and project-specific JNI changes. This makes the JNI bridge a reviewable candidate source, not an already compatible LG dependency.
+
+Important integration difference: the inspected WebHTV build script stages `libplayer.so` into app asset paths under `app/src/<abi>/assets/mpv-libs/<abi>/`; LG's current runtime contract instead loads `libmpv.so` and `libplayer.so` from a separately installed runtime package after compatibility/hash checks. Reuse would therefore require an LG-specific build/package adapter and a JNI entry-point adapter that calls the existing RuntimeModule loader. Do not copy WebHTV's asset loading path into LG.
+
+Source references:
+- `webhtv/webhtv/third_party/mpv-player-jni/README.md`
+- `webhtv/webhtv/third_party/mpv-player-jni/LICENSE`
+- `webhtv/webhtv/scripts/build_mpv_player_jni.sh`
+
+## 4.2 Native verifier implementation readiness
+
+The current `MpvNativeLibraries.readDynamic()` reads `DT_NEEDED`, `DT_STRTAB`, and `DT_STRSZ`, but not `DT_SONAME`. The dynamic string-table reader is already shared by the `DT_NEEDED` path, so the future implementation can add a single optional SONAME string offset and validate its resolved string. However, `buildSrc/build.gradle` currently has no test source set or test dependency, and no `buildSrc/src/test` files exist. The native verification call is also explicitly disabled in `AbiApkPackaging.configureNativeLibraries()`.
+
+Decision: do not turn the validator on or add untested parser code in this pass. First establish a buildSrc test framework and synthetic ELF fixtures for both ELF32/ARMv7 and ELF64/AArch64, covering missing/duplicate/invalid SONAME, mismatched SONAME, absolute-path DT_NEEDED, unterminated string table, and correct dependency SONAME. Then validate actual licensed MPV/FFmpeg artifacts before enabling the packaging gate.
+
 ## 3. Porting boundaries
 
 ### Keep LG-owned integration
