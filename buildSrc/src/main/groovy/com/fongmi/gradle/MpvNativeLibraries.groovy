@@ -97,20 +97,26 @@ class MpvNativeLibraries {
                 if (alignment < 16384 || (alignment & (alignment - 1)) != 0 || (address % alignment) != (start % alignment)) {
                     throw new GradleException('ELF PT_LOAD is not 16 KB aligned')
                 }
-                loads.add([start: start, address: address, length: length, alignment: alignment])
+                loads.add([start: start, address: address, length: length, memoryLength: memoryLength, alignment: alignment])
             }
             if (type == 2) {
                 if (dynamic != null) throw new GradleException('Duplicate ELF PT_DYNAMIC segment')
-                dynamic = [start: start, length: length]
+                dynamic = [start: start, address: address, length: length]
             }
         }
         if (loads.isEmpty()) throw new GradleException('Missing ELF PT_LOAD segment')
         if (dynamic == null) throw new GradleException('Missing ELF dynamic segment')
         offset(dynamic.start, dynamic.length, size)
         boolean mappedDynamic = loads.any { segment ->
+            long fileOffset = dynamic.start - segment.start
+            long virtualOffset = dynamic.address - segment.address
             dynamic.start >= segment.start &&
-                    dynamic.start - segment.start <= segment.length &&
-                    dynamic.length <= segment.length - (dynamic.start - segment.start)
+                    dynamic.address >= segment.address &&
+                    fileOffset == virtualOffset &&
+                    fileOffset <= segment.length &&
+                    dynamic.length <= segment.length - fileOffset &&
+                    virtualOffset <= segment.memoryLength &&
+                    dynamic.length <= segment.memoryLength - virtualOffset
         }
         if (!mappedDynamic) throw new GradleException('ELF PT_DYNAMIC is not mapped by PT_LOAD')
         return [loads: loads, dynamic: [start: (int) dynamic.start, length: dynamic.length]]
