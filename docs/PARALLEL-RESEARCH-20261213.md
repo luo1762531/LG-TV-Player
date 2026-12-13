@@ -788,3 +788,36 @@ No production source, Gradle dependency, binary, Runtime payload, or original `f
 - The expected Java/JNI entry points are also absent from the checkout: `androidx/media3/mpvplayer/MpvPlayer.java`, `MpvPlayerConfig.java`, and `is/xyz/mpv/MPVLib.java`.
 - Therefore MPV cannot be repaired by changing an import or a Maven coordinate alone. The build is missing the bridge's Java API and both native/runtime AAR inputs. Continue with the documented source/build provenance investigation; no guessed AAR is acceptable.
 - The Media3 dependency gate confirms the baseline modules resolve, but javac then fails on FongMi extension symbols. This separates the issue into (a) standard Media3 modules present and (b) custom FongMi extensions missing. The latter remains the compile blocker.
+
+
+## 2026-12-13 follow-up: exact Media3 artifact identity and MPV source alternative
+
+### Important correction: Media3 repository resolution is already working
+
+- The current LG branch pins `androidx.media3:1.11.0-alpha01-fongmi` in `gradle/libs.versions.toml` and declares the immutable WebHTV raw Maven repository in `settings.gradle`.
+- CI #67 dependency output confirms that `media3-common`, `media3-exoplayer`, and their HLS/DASH/RTSP/SmoothStreaming companions resolve at `1.11.0-alpha01-fongmi`; this is not a Maven Central fallback to the stock version.
+- Strong provenance confirmation: the Gradle cache SHA-1 directory for `media3-common` is `65d3594e8b7df98b29f5ad924a1aa21385d3653e`, exactly matching WebHTV's committed `.aar.sha1` sidecar. The `media3-exoplayer` cache SHA-1 `af019e2df98a476e50b6c813f9cad097631208a5` also exactly matches its WebHTV sidecar. Thus CI is consuming the same AAR bytes referenced by the immutable Maven URL.
+- Despite correct artifact resolution, CI's own AAR class inventory found none of the required extension types (`DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, `SubtitleContent`, `SubtitleTrackInfo`, `AudioClipReader`, or MPV bridge). The javac failure is therefore not fixed by merely adding/reordering repositories or changing the Media3 coordinate to the same version.
+- WebHTV's public source tree at `webhtv/webhtv@0eedf2f806dd569c95c82269945bb8ce30a5d495` vendors the Media3 AARs and sources JARs, but the app-level Java tree only visibly supplies the `androidx.media3.mpvplayer` bridge. It does not expose the missing `androidx.media3.common`, `common.audio`, `common.text`, or `exoplayer.iso/text` extension source files in its app source tree. This is a version/API surface mismatch, not a missing network fetch.
+- Next Media3 action: make an import-to-defining-source matrix for every missing type. Trace each symbol to the exact FongMi media fork commit/module or implement an LG-owned equivalent only where its behavior can be independently specified and tested. Do not point Gradle at another repository containing the same AAR bytes and expect missing classes to appear.
+
+### MPV: a real, inspectable source/build route exists, but it is not a drop-in Runtime AAR
+
+- WebHTV's public source tree contains `app/src/main/java/androidx/media3/mpvplayer/MpvPlayer.java` (307,168 bytes), `MpvPlayerConfig.java`, and `app/src/main/java/is/xyz/mpv/MPVLib.java`, plus JNI source under `third_party/mpv-player-jni/src/`.
+- It also contains `third_party/mpv-native-lock.json`, `scripts/build_media_deps.sh`, `scripts/build_mpv_native.sh`, `scripts/build_mpv_player_jni.sh`, and `scripts/verify_mpv_native_assets.sh`; its two ARM app asset trees include `libmpv.so`, `libplayer.so`, FFmpeg-family libraries, and `libc++_shared.so`.
+- The documented build separates ordinary APK packaging from native rebuilds. The lock pins upstream commits and NDK; native verification checks required file sets, embedded version strings, ELF SONAME/DT_NEEDED, ABI, and optional strict readelf availability. This is a useful reproducibility and verification design to adapt conceptually.
+- This does not directly satisfy LG's current Runtime packaging contract: LG expects `lib-mpvplayer-release.aar` and `lib-decoder-ffmpeg-release.aar` as Runtime input archives, while WebHTV's inspected route packages native libraries as app assets and supplies Java/JNI bridge sources in the main app. Do not rename or substitute these asset directories as AARs.
+- WebHTV declares GPL-3.0 at repository level; Media3 Maven POMs identify upstream Apache-2.0 for the Media3 artifacts, but the project also includes separately licensed native components and patches. Before copying/adapting any Java/JNI/build source, perform file-level provenance and license review and preserve required notices/source obligations. Keep LG's branding/UI independently developed.
+
+### Updated five-track execution decisions
+
+1. **Media3:** repository and exact AAR resolution are proven good; stop treating this as a missing repository. Identify the separate extension source modules for the unresolved class families.
+2. **MPV:** use WebHTV's lock/build/verify architecture as a technical reference; decide whether to adapt the existing Runtime AAR contract or intentionally move to an app-assets/native packaging contract. No binary substitution before that decision and full provenance audit.
+3. **FFmpeg:** reuse the principle of pinned upstream commits + reproducible patches + dual-ABI ELF verification; validate actual LG target library set rather than importing WebHTV's different native stack.
+4. **Multi-source:** CancellationRegistry remains green; next add lifecycle race tests without changing resolver behavior absent a reproduced defect.
+5. **Subtitles/audio:** map `SubtitleTrackInfo`, `SubtitleContent`, `AudioPcmSource`, `PlaybackPcmCapture`, and `TimedPcmBuffer` individually to source modules and preserve timestamped PCM contract; do not infer that same Media3 version implies those APIs exist in the published AAR.
+
+### Release guard
+
+- This investigation changed documentation only; no Gradle coordinate, remote repository, binary archive, native asset, or player implementation was changed.
+- PR #1 remains Draft/unmerged. No APK is claimed from this research pass.
