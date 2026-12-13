@@ -610,3 +610,40 @@ No JetStream source or binary has been copied into LG in this checkpoint. The cu
 5. Only after source/build proof, fetch and verify the real dual-ABI runtime artifacts; then enable APK packaging and run device playback tests.
 
 No production source, binary, dependency version, runtime packaging rule or original FongMi branch was changed in this checkpoint.
+
+
+## 2026-12-13 source-level execution checkpoint — MPV contract and parser race audit
+
+### 1. LG MPV adapter versus pinned JetStream source: verified boundary
+- Re-read LG `MpvPlayerEngine.java` at branch `repair/rtmp-classpath-fix` (blob `475718380ffe215a853dc436a1786fcf3a3cdd39`), JetStream `PlayerEngine.java` and `MpvPlayer.java` at immutable commit `0a77300ad13568b26170f54bb87f334a42871dd9`.
+- LG's adapter is not a thin lifecycle wrapper. It currently wires: (a) `DiscMenuController` via the MPV player; (b) audio channel count and output-change notifications; (c) `BufferedPlaybackPcmCapture` into `AudioSubtitleTranslation`; (d) motion-interpolation listeners and scripts; (e) Dolby Vision output policy, audio passthrough, GPU Next and Vulkan settings; (f) subtitle content/transcript, retry, offsets, secondary selection, live text and bitmap observers; (g) external subtitle URI and translated subtitle insertion; (h) end-trim and original-duration semantics; (i) video decoder modes; (j) concatenated URL to MPV EDL conversion; and (k) disc data-source factory built from the PlaySpec headers/auth.
+- JetStream's pinned `MpvPlayerEngine` exposes a different lifecycle contract: `rebuild()`, `setDecode()`, `start()`, live/VOD, secondary text track, audio effects, subtitle style/add, and error recovery. It constructs its own `com.fongmi.android.tv.player.mpv.MpvPlayer`, not LG's missing `androidx.media3.mpvplayer.MpvPlayer`.
+- Exact-source probes of JetStream's 92,613-character `MpvPlayer.java` found no LG-equivalent symbols for `getPlaybackPcmCapture`, `DiscMenuController`, `getSubtitleSelectionState`, `getSubtitleContentForSelection`, `getSubtitleLiveOutput`, `observeBitmapSubtitleOutput`, `setDolbyVisionOutputPolicy`, `setAudioPassthroughEnabled`, `setEndTrimDurationMs`, or `MpvEdl`. It does have its own Media3 `SimpleBasePlayer` video-output handling and playback-spec reporting. This is evidence of API/behavior mismatch, not evidence that every corresponding feature is impossible to implement.
+- Port decision: do not transplant JetStream's engine adapter. The first LG-owned backend vertical slice must be lifecycle + load/stop/release + surface ownership + error propagation, with a real native availability check. Keep PCM, disc/EDL, end-trim, advanced subtitles and output controls outside that first slice until their contracts and tests exist.
+
+### 2. Multi-source parsing: race audit narrowed, not yet an integration pass
+- Re-read LG `ParseJob.java`, `ParseWebView.java`, `ParseCompletionGate.java` and its unit tests from the current branch.
+- The network-call registration order is protective: `Call` is inserted into the concurrent set before checking the completion gate. If stop wins before registration, the subsequent gate check prevents execution; if stop wins after registration, the tracked call is available for cancellation. This reduces the suspected register-vs-stop leak window.
+- WebView creation and cleanup are posted to the main thread. `ParseJob.stop()` first cancels the gate, then posts cleanup; queued creation checks the same gate before constructing a WebView. Main-thread serialization means a creation already executing is followed by the queued cleanup. `ParseWebView` also guards children with stopped/loadFailed/callback state and releases children on parent stop.
+- The existing gate tests prove only the atomic terminal-result gate, not Android WebView lifecycle. No deterministic seam test currently proves the four integration cases (queued create vs cancel, timeout vs network registration, child creation vs parent release, duplicate callback after renderer loss). No production race was demonstrated in this audit; do not change parser logic speculatively.
+
+### 3. PCM / subtitle contract
+- LG's MPV adapter explicitly wraps `player.getPlaybackPcmCapture()` with `BufferedPlaybackPcmCapture` and sends it into `AudioSubtitleTranslation`; output reconfiguration calls `audioTranslation.onOutputChanged()`. This confirms MPV PCM capture is a first-class LG requirement, not an Exo-only convenience.
+- JetStream's pinned MPV player does not expose that PCM capture symbol. Its separate Exo `PcmTapAudioProcessor` remains a reference for Exo only; it cannot be treated as a replacement for the MPV capture source or LG's timestamped PCM buffer/session contract.
+- Subtitle migration remains gated on retryable content, selection restore, offsets, secondary track, text/bitmap live output and transcript behavior. JetStream's public secondary subtitle feature is useful UX reference but does not prove those LG contracts are preserved.
+
+### 4. Native runtime / FFmpeg
+- This turn did not independently download the JetStream AAR/ZIP bytes. No archive hash, real ELF header, SONAME, DT_NEEDED, JNI export or 16 KiB segment alignment is newly verified. Existing synthetic ELF tests remain parser tests only.
+- Keep LG's external Runtime APK and host `libc++_shared.so` digest contract unchanged until an end-to-end replacement has been built and tested for both ARM ABIs. JetStream's app-packaged native layout is not interchangeable.
+
+### 5. APK / CI / repository status
+- Current PR #1 was re-read from GitHub: Open, Draft, not merged; base `repair/media3-baseline`, head `repair/rtmp-classpath-fix`, head SHA `0be5df678bde0687a9dc8a49a9517b0ace5094fd`.
+- No pull_request workflow run is associated with that docs-only head. No new APK or artifact exists from this checkpoint. The latest known executable build remains Run #59, where BuildSrc and diagnostics passed but Java compilation failed on missing private Media3/FongMi APIs; APK upload was skipped.
+- This update is documentation-only. No production Java/Kotlin, Gradle dependency, native binary, Runtime packaging, or FongMi original branch was changed.
+
+### Next implementation gates
+1. Add a method/capability table to the MPV prototype itself and implement only the LG-owned lifecycle/load slice; do not import JetStream's adapter wholesale.
+2. Introduce narrow injectable seams for ParseJob WebView creation/main-thread posting and network-call registration; add deterministic unit tests, then instrumentation coverage for actual Android WebView behavior.
+3. Keep the PCM capture requirement explicit for both Exo and MPV; do not silently degrade AI subtitles when an engine lacks PCM capture.
+4. Acquire exact pinned native archives and license notices before any binary import; run both-ABI ELF/JNI and device smoke checks.
+5. Restore missing private Media3 APIs through a reviewed source-pinned fork or LG-owned contracts; only then rerun Leanback and Mobile APK builds.
