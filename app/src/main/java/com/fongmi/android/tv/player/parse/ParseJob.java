@@ -15,6 +15,7 @@ import com.fongmi.android.tv.utils.WebViewUtil;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Json;
 import com.github.catvod.utils.Task;
+import com.github.catvod.utils.concurrent.ParseCompletionGate;
 import com.google.common.net.HttpHeaders;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -33,7 +34,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import okhttp3.Call;
@@ -41,7 +41,7 @@ import okhttp3.Response;
 
 public class ParseJob implements ParseCallback {
 
-    private final AtomicBoolean done = new AtomicBoolean();
+    private final ParseCompletionGate completion = new ParseCompletionGate();
     private final Set<Call> calls = ConcurrentHashMap.newKeySet();
     private final List<ParseWebView> webViews;
     private ScheduledFuture<?> timeout;
@@ -115,7 +115,7 @@ public class ParseJob implements ParseCallback {
         Call call = OkHttp.newCall(item.getUrl() + webUrl, headers);
         calls.add(call);
         try {
-            if (done.get()) return;
+            if (completion.isCompleted()) return;
             try (Response res = call.execute()) {
                 readJsonResult(res, headers, item, fatal);
             }
@@ -203,7 +203,7 @@ public class ParseJob implements ParseCallback {
             return;
         }
         App.post(() -> {
-            if (done.get()) return;
+            if (completion.isCompleted()) return;
             webViews.add(ParseWebView.create(App.get()).start(key, from, headers, url, click, callback, !url.contains("player/?url=")));
         });
     }
@@ -232,7 +232,7 @@ public class ParseJob implements ParseCallback {
     }
 
     private void complete(Consumer<ParseCallback> result) {
-        if (!done.compareAndSet(false, true)) return;
+        if (!completion.tryComplete()) return;
         App.post(() -> deliverResult(result));
     }
 
@@ -245,7 +245,7 @@ public class ParseJob implements ParseCallback {
     }
 
     public void stop() {
-        done.set(true);
+        completion.cancel();
         callback = null;
         if (timeout != null) timeout.cancel(false);
         for (Call call : calls) call.cancel();

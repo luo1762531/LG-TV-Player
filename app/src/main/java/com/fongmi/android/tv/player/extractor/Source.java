@@ -11,6 +11,7 @@ import com.fongmi.android.tv.utils.SourceUrl;
 import com.fongmi.android.tv.utils.TorrentUrl;
 import com.fongmi.android.tv.utils.UrlUtil;
 import com.github.catvod.utils.Task;
+import com.github.catvod.utils.concurrent.PlaybackGeneration;
 import com.github.catvod.utils.UriUtil;
 
 import java.util.ArrayList;
@@ -28,7 +29,7 @@ public class Source {
     private final List<Extractor> extractors;
     private final Thunder thunder;
     private long sequence;
-    private long playbackSequence;
+    private final PlaybackGeneration playbackGeneration = new PlaybackGeneration();
     private int active;
 
     public Source() {
@@ -81,11 +82,11 @@ public class Source {
 
     private synchronized long beginPlayback() {
         begin();
-        return ++playbackSequence;
+        return playbackGeneration.begin();
     }
 
     private synchronized void completePlayback(long current, Extractor extractor, Result result) {
-        if (current != playbackSequence || Thread.currentThread().isInterrupted()) throw new CancellationException();
+        if (!playbackGeneration.isCurrent(current) || Thread.currentThread().isInterrupted()) throw new CancellationException();
         if (extractor != thunder && result.getResolvedEpisodes().isEmpty()) thunder.stop();
     }
 
@@ -158,7 +159,7 @@ public class Source {
     }
 
     public synchronized void prepareVodPlayback() {
-        playbackSequence++;
+        playbackGeneration.invalidate();
         for (Extractor extractor : extractors) {
             if (extractor == thunder) thunder.cancelPending();
             else extractor.stop();
@@ -166,7 +167,7 @@ public class Source {
     }
 
     public synchronized void stop() {
-        playbackSequence++;
+        playbackGeneration.invalidate();
         extractors.forEach(Extractor::stop);
     }
 

@@ -41,6 +41,9 @@ jobs:
       - name: Run build logic unit tests
         run: ./gradlew -p buildSrc test --no-daemon --stacktrace --console=plain
 
+      - name: Run playback and parse cancellation gate unit tests
+        run: ./gradlew :catvod:testDebugUnitTest --no-daemon --stacktrace --console=plain
+
       - name: Diagnose MPV integration inputs
         shell: bash
         run: |
