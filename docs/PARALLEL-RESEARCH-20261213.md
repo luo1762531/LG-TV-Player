@@ -451,3 +451,14 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 - **PCM/audio translation:** BufferedPlaybackPcmCapture backed by MPV's PlaybackPcmCapture, status/error mapping, audio-output change notification, and live translation socket integration.
 - **Scripts/effects:** script session lifecycle and status/bindings, player effects, video/audio effect application, and logging listeners.
 - These are actual behavior categories consumed by MpvPlayerEngine/MpvUtil, not speculative desired features. Any LG-owned bridge must provide a documented implementation and tests for the categories it claims to support; unsupported items must be surfaced as explicit capability limits rather than no-op methods.
+
+
+### Upstream maintainer confirmation — private AAR/API source is not published
+- Rechecked FongMi/TV issue #817 directly. The issue asks for the exact MPV/FFmpeg AARs or source branch/build instructions; the repository owner replied on 2026-12-04: `沒有開源哦 請參考其他 fork 倉庫` (not open-sourced; refer to other forks). Issue: https://github.com/FongMi/TV/issues/817#issuecomment-7403543410.
+- This is an explicit upstream boundary, not merely a failed search. Stop looking for a public official AAR/source branch in FongMi/media or the FongMi/TV repository. The viable paths are: (a) choose a license-reviewed fork with complete matching source and adapt it to LG's contracts; or (b) build an LG-owned Media3/JNI layer from public sources while preserving LG-required behavior. A random fork's AAR is not equivalent to the private upstream build.
+- The runtime catalog path is now explained: `scripts/runtime_catalog.py` publishes module APKs to the separate `module` release, and `RuntimeInstaller` validates package/compatibility ID/version/ABI/size/SHA-256 before install. This catalog path is distinct from the missing source AAR path.
+- TVboxOSC's tracked AAR pair remains non-drop-in: its MPV runtime is arm64-only and its packer expects host-provided split FFmpeg/C++ libraries, while LG's current verifier and FongMi module catalog expect a different unified-FFmpeg and host-library digest contract. No binary was downloaded, copied, or added to LG.
+
+### Current action boundary
+- Docs-only research updates on `repair/rtmp-classpath-fix`; latest commit `78a9a5e10e9ea71ef07ce8027a5f5a9d2e35b76d` followed by this checkpoint update. GitHub reports no workflow run for the docs-only commit, consistent with Markdown path filtering.
+- PR #1 remains Open/Draft/unmerged. Do not merge, do not touch `fongmi`, and do not claim an APK. Production code remains unchanged in this pass because the available MPV binary reference is incompatible and upstream explicitly does not publish the private source.
