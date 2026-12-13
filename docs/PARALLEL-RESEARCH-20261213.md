@@ -940,3 +940,18 @@ The current source and compiler diagnostics group into five independent API fami
 5. **Subtitles/audio:** subtitle contracts are separated from standard Media3 APIs; PCM capture remains timestamped and lifecycle-aware. No fake or empty adapters added.
 
 No AAR/JNI binaries were copied. PR #1 remains Draft and unmerged.
+
+
+### External implementation cross-check: NewTV2 and DIY_TvBox
+
+- A broader public-code search found `ctowl2018/NewTV2` (GPL-3.0) with app-owned compatibility value types for `SubtitleContent`, `SubtitleOffsets`, and `SubtitleSelectionState`. Its current branch explicitly disables subtitle transcript support and treats subtitle content as unsupported in its downgraded Exo engine. This is evidence that these three UI-facing types can be separated from the Media3 package boundary, but it is **not** a complete implementation of the current LG feature set. Do not copy its GPL source into LG.
+- Found `zhoujck/DIY_TvBox` (Apache-2.0) with two relevant compatibility examples:
+  - `FfmpegMotionInterpolationController` is a deliberate no-op shim which always reports interpolation unsupported.
+  - `DefaultSubtitleContentLoader` loads and parses subtitle cues through stock `SubtitleParser`, but depends on `MpvSubtitleContentLoader` and the same app-owned subtitle model contract.
+- The DIY examples are useful for understanding package boundaries and parser integration, but the no-op motion shim is not acceptable as a real playback feature. No files were copied.
+- Decision: build LG-owned compatibility models only where they preserve the required behavior. Keep subtitle transcript as a separately capability-gated feature until a real loader/observer exists; keep motion interpolation disabled until compatible native code is available. Do not report a shim as feature parity.
+
+This confirms the implementation split:
+- **Can be made app-owned with real semantics:** subtitle offsets and selection snapshots; subtitle content model and stock subtitle-parser-backed loader.
+- **Needs an engine adapter and lifecycle tests:** subtitle live output, track metadata, dual subtitle selection, PCM capture.
+- **Needs native/runtime provenance:** MPV engine, FFmpeg motion interpolation, disc navigation controller.
