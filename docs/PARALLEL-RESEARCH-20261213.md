@@ -955,3 +955,15 @@ This confirms the implementation split:
 - **Can be made app-owned with real semantics:** subtitle offsets and selection snapshots; subtitle content model and stock subtitle-parser-backed loader.
 - **Needs an engine adapter and lifecycle tests:** subtitle live output, track metadata, dual subtitle selection, PCM capture.
 - **Needs native/runtime provenance:** MPV engine, FFmpeg motion interpolation, disc navigation controller.
+
+
+### New MPV reference: SyntaxJester/AVBox (AGPL-3.0)
+
+- Repository: `SyntaxJester/AVBox`, public main branch, root license AGPL-3.0. It contains an Android MPV wrapper (`MpvPlayer.kt`, `is/xyz/mpv/MPVLib.kt`) and checked-in JNI payloads for **both** `arm64-v8a` and `armeabi-v7a`.
+- Its Android ABI payload contains separate `libmpv.so`, `libplayer.so`, FFmpeg libraries (`libavcodec.so`, `libavformat.so`, `libavutil.so`, `libavfilter.so`, `libswresample.so`, `libswscale.so`), and `libc++_shared.so`. The Java/Kotlin wrapper loads only `mpv` then `player`; the remaining dependencies are resolved by the platform linker. This is materially different from LG's current expected single `libffmpeg.so` + AAR runtime.
+- The wrapper uses a process-global MPVLib, posts commands to the main looper, attaches Android `Surface` directly, and reads properties/events to synchronize playback state and track selection. It is an independent kernel wrapper, not an AndroidX Media3 `Player` implementation and not an AAR-compatible drop-in.
+- Its app build currently pins Media3 1.11.1 and Jellyfin FFmpeg decoder 1.9.0+1, but the MPV JNI payloads are separately shipped under `app/src/main/jniLibs`. This is useful evidence for a possible **LG-owned native-loader branch** if we later choose to replace the current AAR contract.
+- The payloads are not accepted for LG: no matching SHA-256 lock / reproducible build provenance has been established here; ELF SONAME/DT_NEEDED/exported symbol and 16 KB alignment checks have not been run; ABI payload compatibility with LG's native interface is unproven; and AGPL-3.0 obligations require a deliberate licensing decision. No files or binaries were copied.
+- Compared with the earlier TVboxOSC candidate, this AVBox fork is more useful as a dual-ABI Android JNI architecture reference. It still does **not** solve LG's Media3 custom API imports, PCM capture contract, or current unified-FFmpeg ABI.
+
+Decision: keep Exo as the active engine. Continue to model two MPV integration options separately (AAR bridge vs. LG-owned JNI loader); do not mix their packaging models. Before any MPV source implementation, choose a licensing path and generate a complete native manifest (SHA-256, ELF class/machine, SONAME, DT_NEEDED, exported JNI symbols, NEEDED closure, 16 KB alignment) for both ABIs.
