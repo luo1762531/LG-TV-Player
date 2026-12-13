@@ -40,6 +40,7 @@ public class CancellationRegistryTest {
     @Test
     public void registrationRacingCancellationCannotEscapeCancellation() throws InterruptedException {
         for (int iteration = 0; iteration < 200; iteration++) {
+            final int item = iteration;
             AtomicInteger cancellations = new AtomicInteger();
             CancellationRegistry<Integer> registry = new CancellationRegistry<>(ignored -> cancellations.incrementAndGet());
             CountDownLatch ready = new CountDownLatch(2);
@@ -49,7 +50,7 @@ public class CancellationRegistryTest {
             Thread register = new Thread(() -> {
                 ready.countDown();
                 await(start);
-                registered.set(registry.register(iterationValue(iteration)));
+                registered.set(registry.register(iterationValue(item)));
             }, "parse-call-register");
             Thread cancel = new Thread(() -> {
                 ready.countDown();
