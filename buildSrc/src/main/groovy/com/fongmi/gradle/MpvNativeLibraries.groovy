@@ -95,6 +95,11 @@ class MpvNativeLibraries {
             }
             offset(start, length, size)
             if (type == 1) {
+                // ELF64 addresses are represented by signed Java longs. Reject negative
+                // or overflowing PT_LOAD virtual ranges before RELRO range comparisons.
+                if (address < 0 || memoryLength > Long.MAX_VALUE - address) {
+                    throw new GradleException('Invalid ELF PT_LOAD address range')
+                }
                 long alignment = wide ? data.getLong(position + 48) : Integer.toUnsignedLong(data.getInt(position + 28))
                 if (alignment < 16384 || (alignment & (alignment - 1)) != 0 || (address % alignment) != (start % alignment)) {
                     throw new GradleException('ELF PT_LOAD is not 16 KB aligned')
