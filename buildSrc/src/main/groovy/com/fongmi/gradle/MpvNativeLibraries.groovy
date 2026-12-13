@@ -81,7 +81,13 @@ class MpvNativeLibraries {
             long start = wide ? data.getLong(position + 8) : Integer.toUnsignedLong(data.getInt(position + 4))
             long address = wide ? data.getLong(position + 16) : Integer.toUnsignedLong(data.getInt(position + 8))
             long length = wide ? data.getLong(position + 32) : Integer.toUnsignedLong(data.getInt(position + 16))
-            if (type == 1) loads.add([start: start, address: address, length: length])
+            if (type == 1) {
+                long alignment = wide ? data.getLong(position + 48) : Integer.toUnsignedLong(data.getInt(position + 28))
+                if (alignment < 16384 || (alignment & (alignment - 1)) != 0 || (address % alignment) != (start % alignment)) {
+                    throw new GradleException('ELF PT_LOAD is not 16 KB aligned')
+                }
+                loads.add([start: start, address: address, length: length, alignment: alignment])
+            }
             if (type == 2) dynamic = [start: offset(start, length, size), length: length]
         }
         if (dynamic == null) throw new GradleException('Missing ELF dynamic segment')

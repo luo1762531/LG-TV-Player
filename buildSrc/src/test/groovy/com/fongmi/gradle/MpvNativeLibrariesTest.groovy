@@ -47,6 +47,24 @@ class MpvNativeLibrariesTest {
     }
 
     @Test
+    void rejectsLoadSegmentBelow16KbAlignment() {
+        byte[] elf = syntheticElf(true, true)
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putLong(64 + 48, 4096L)
+        expectGradleFailure('ELF PT_LOAD is not 16 KB aligned') {
+            MpvNativeLibraries.needed(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
+    void rejectsLoadSegmentAddressOffsetMismatch() {
+        byte[] elf = syntheticElf(true, true)
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putLong(64 + 16, 4096L)
+        expectGradleFailure('ELF PT_LOAD is not 16 KB aligned') {
+            MpvNativeLibraries.needed(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
     void rejectsElfWithoutSoname() {
         expectGradleFailure('Missing ELF DT_SONAME') {
             MpvNativeLibraries.soname(syntheticElf(true, false), 'arm64-v8a')
@@ -150,6 +168,7 @@ class MpvNativeLibrariesTest {
             data.putLong(load + 8, 0L)
             data.putLong(load + 16, 0L)
             data.putLong(load + 32, bytes.length)
+            data.putLong(load + 48, 16384L)
             data.putLong(dynamic + 8, dynamicOffset)
             data.putLong(dynamic + 16, dynamicOffset)
             data.putLong(dynamic + 32, dynamicSize)
@@ -157,6 +176,7 @@ class MpvNativeLibrariesTest {
             data.putInt(load + 4, 0)
             data.putInt(load + 8, 0)
             data.putInt(load + 16, bytes.length)
+            data.putInt(load + 28, 16384)
             data.putInt(dynamic + 4, dynamicOffset)
             data.putInt(dynamic + 8, dynamicOffset)
             data.putInt(dynamic + 16, dynamicSize)
