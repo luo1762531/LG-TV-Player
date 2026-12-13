@@ -81,6 +81,11 @@ class MpvNativeLibraries {
             long start = wide ? data.getLong(position + 8) : Integer.toUnsignedLong(data.getInt(position + 4))
             long address = wide ? data.getLong(position + 16) : Integer.toUnsignedLong(data.getInt(position + 8))
             long length = wide ? data.getLong(position + 32) : Integer.toUnsignedLong(data.getInt(position + 16))
+            long memoryLength = wide ? data.getLong(position + 40) : Integer.toUnsignedLong(data.getInt(position + 20))
+            if (length < 0 || memoryLength < 0 || length > memoryLength) {
+                throw new GradleException('Invalid ELF segment file/memory size')
+            }
+            offset(start, length, size)
             if (type == 1) {
                 long alignment = wide ? data.getLong(position + 48) : Integer.toUnsignedLong(data.getInt(position + 28))
                 if (alignment < 16384 || (alignment & (alignment - 1)) != 0 || (address % alignment) != (start % alignment)) {
@@ -88,10 +93,14 @@ class MpvNativeLibraries {
                 }
                 loads.add([start: start, address: address, length: length, alignment: alignment])
             }
-            if (type == 2) dynamic = [start: offset(start, length, size), length: length]
+            if (type == 2) {
+                if (dynamic != null) throw new GradleException('Duplicate ELF PT_DYNAMIC segment')
+                dynamic = [start: start, length: length]
+            }
         }
+        if (loads.isEmpty()) throw new GradleException('Missing ELF PT_LOAD segment')
         if (dynamic == null) throw new GradleException('Missing ELF dynamic segment')
-        return [loads: loads, dynamic: dynamic]
+        return [loads: loads, dynamic: [start: offset(dynamic.start, dynamic.length, size), length: dynamic.length]]
     }
 
     static String soname(byte[] bytes, String abi) {
