@@ -89,6 +89,13 @@ class MpvNativeLibrariesTest {
     }
 
     @Test
+    void rejectsPathBasedHostRuntimeDependencies() {
+        expectGradleFailure('libc++_shared.so contains a path-based DT_NEEDED entry for arm64-v8a') {
+            MpvNativeLibraries.requireNoPathNeeded('libc++_shared.so', ['/system/lib64/libc.so'] as Set, 'arm64-v8a')
+        }
+    }
+
+    @Test
     void rejectsSplitFfmpegDependencies() {
         expectGradleFailure('libplayer.so must use unified libffmpeg.so for arm64-v8a; rebuild native artifacts') {
             MpvNativeLibraries.validateUnifiedDependencies('libplayer.so', ['libffmpeg.so', 'libavcodec.so'] as Set, 'arm64-v8a')
