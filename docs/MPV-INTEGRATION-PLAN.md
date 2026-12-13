@@ -57,6 +57,14 @@ The generic runtime loader calls `System.load` sequentially using the MPV librar
 
 This also means that an app-bundled `System.loadLibrary("mpv")` path or a second independent JNI loader would conflict with the current runtime ownership model and must not be introduced.
 
+## 3.2 Pinned Media3 Maven repository inventory (source-tree verified)
+
+The repository's `settings.gradle` pins the WebHTV Maven repository to commit `0eedf2f806dd569c95c82269945bb8ce30a5d495`, and `libs.versions.toml` requests Media3 `1.11.0-alpha01-fongmi`. Inspecting that exact upstream Git tree confirms published AAR and source-JAR entries for the 17 standard modules used by this app: common, container, database, datasource, datasource-okhttp, datasource-rtmp, decoder, effect, exoplayer, exoplayer-dash, exoplayer-hls, exoplayer-rtsp, exoplayer-smoothstreaming, extractor, session, ui, and ui-danmaku.
+
+The same pinned Maven tree does not contain module paths for `media3-transformer`, `media3-muxer`, or `media3-decoder-ffmpeg`. It also does not expose the missing custom Java types through direct source-tree code search. This narrows the dependency investigation: the pinned Maven repo can provide the listed standard Media3 artifacts, but it cannot by itself satisfy every missing namespace reported by javac. Do not add speculative coordinates for absent modules; identify the authoritative source/artifact for each remaining package first.
+
+This is an inventory of the pinned Git tree, not proof that the CI runner successfully downloaded or resolved every artifact. Confirm actual resolution from the Gradle dependency report and AAR class contents before changing versions or repositories.
+
 ## 4. Recommended implementation order
 
 1. **Native loading spike:** implement and test only the Java/JNI loading boundary. Verify both supported ABIs and all ELF dependencies before wiring a player UI.
