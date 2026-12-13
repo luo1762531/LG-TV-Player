@@ -204,3 +204,28 @@ Reference: https://github.com/XiaochangXu/AVBox/tree/main/app/src/main/kotlin/co
 - Confirmed the app's `SpeechAudioFile` is only the PCM-to-WAV writer. `PrefetchedAudioSubtitleTranslation` separately requires `AudioClipReader` for export and incremental PCM windows; WAV muxing alone cannot restore speech extraction.
 - Confirmed the MPV engine constructs `AudioSubtitleTranslation` around `BufferedPlaybackPcmCapture(player.getPlaybackPcmCapture())`; this is a separate live capture path from prefetch clip extraction. Keep the two APIs separate in recovery planning.
 - Rechecked Source and ParseJob: Source uses playback sequence tokens and rejects stale extractor results; ParseJob has a one-shot completion gate, timeout, request cancellation and WebView release. Avoid adding another parallel resolver/retry layer before finding a concrete uncovered failure case.
+
+## 2026-12-13 verified follow-up — run 49057724763 and alternatives
+
+### CI result (supersedes the earlier “still running” note above)
+- Branch ref was rechecked at `5089fb9c435028bfa475497064b9721504f50832`; PR #1 remains open, Draft, and unmerged.
+- Workflow run `49057724763` completed with **failure**. BuildSrc tests passed; MPV-input diagnostics passed; Media3 classpath diagnostic passed; `:app:assembleLeanbackDebug` failed. APK upload was skipped; there is no APK artifact.
+- The failed Java compilation still reports missing Media3/FongMi app contracts and packages: MPV bridge types/packages, FFmpeg decoder package, ISO/HLS types, subtitle-track metadata, PCM capture/source/buffer contracts and dependent player APIs. This is not an RTMP duplicate-class failure: the duplicate-class gate and dependency diagnostic have already passed.
+- Do not report the prior run’s green diagnostic step as proof that the APK compiles. Next CI iteration must reduce the actual Java compiler error inventory, not repeat dependency-insight-only changes.
+
+### AVBox source review (behavior reference only)
+- Confirmed the AVBox player source directory contains `PlayUrlResolver`, `PlaybackAttemptState`, `KernelReusePolicy`, `EngineRenderersFactory`, and related playback classes. This supports a five-part behavior design: resolver generations/cancellation; bounded retry state machine; kernel reuse decision; renderer customization; testable state transitions.
+- AVBox is AGPL-3.0. Keep it as a design reference; do not copy implementation into LG without a separate license decision. Reproduce required behavior in LG-owned code and tests, extending existing `Source`, `ParseJob`, and `PlayerEngine` rather than creating duplicate retry loops.
+- A repository search also returned `jamesht88/AVBOX`, but its GitHub repository is empty; it is not a usable source candidate. The substantive reference is `XiaochangXu/AVBox`.
+
+### WebHomeTV / MPV / HLS follow-up
+- Current WebHomeTV tree contains app-owned MPV-related sources and separate HLS helpers including `HlsAdTimeline`, `HlsManifestTimelineTracker`, `HlsPlaylistRewriter`, and `HlsProxyLiveLagTracker`. These are useful to compare against LG's HLS timeline/proxy requirements.
+- Its MPV Java bridge remains app-owned and is not a drop-in Media3 artifact. LG must adapt the bridge to its own `RuntimeModule.MPV` loading, compatibility ID, host `libc++_shared.so` digest, and native ABI/SONAME checks. No MPV AAR or native payload has been verified for LG.
+- Keep WebHomeTV's separate FFmpeg/NextLib and MPV FFmpeg native stacks isolated; filenames alone are not evidence of ABI/SONAME compatibility.
+
+### Five workstream decisions after this pass
+1. **Media3/API:** stop changing standard dependency versions blindly; recover exact private API provenance or refactor each contract deliberately, preserving behavior-bearing APIs.
+2. **MPV/JNI:** port only after native runtime inputs and loader contract are reproducible; current MPV fallback change is not validated until the native error mapping is verified.
+3. **FFmpeg/renderers:** keep Exo NextLib and MPV FFmpeg separate; require ELF, SONAME, DT_NEEDED and ABI evidence for both.
+4. **Multi-source/HLS/retry:** reuse LG's existing cancellation and sequence guards; implement bounded, observable retry states only for uncovered cases; use AVBox/WebHomeTV as behavioral references, not copied code.
+5. **Subtitles/PCM/native/APK:** preserve transcript, bitmap/text subtitle and PCM capture behavior; Muxer/WAV output alone does not replace timed PCM extraction. Do not claim APK readiness until Leanback and Mobile builds, native checks, and artifact inspection pass.
