@@ -1,5 +1,5 @@
 [versions]
-agp = "9.5.3"
+agp = "9.5.1"
 python = "17.2.0"
 minSdk = "24"
 targetSdk = "37"
