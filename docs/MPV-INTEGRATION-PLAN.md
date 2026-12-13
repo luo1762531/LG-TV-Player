@@ -43,6 +43,14 @@ Create an LG-owned MPV adapter around a license-compatible MPV JNI implementatio
 
 Do not copy WebHTV app-level player classes wholesale: their constructor/configuration model differs from LG's builder/configuration calls, and their app-side dependencies need to be audited individually. Preserve the relevant upstream license and copyright notices for every reused source file.
 
+## 3.1 Runtime loading contract (source-verified)
+
+The runtime APK is not extracted into an arbitrary app cache directory for MPV loading. `RuntimeModule.MPV` resolves the installed runtime package metadata, verifies the package and declared payload hashes, verifies the host `libc++_shared.so` digest from the app APK, and loads each native library by absolute path from the installed runtime APK's `lib/<abi>` entry path. The payload validator requires native library ZIP entries to be stored uncompressed.
+
+The generic runtime loader calls `System.load` sequentially using the MPV library list `[libmpv.so, libplayer.so]`. A `LinkageError` is retained as a runtime load failure, and the runtime then requires an app restart rather than pretending that a partially loaded process can safely retry. The MPV JNI adapter must therefore invoke the existing loader once, preserve this order, and treat a load failure as terminal for the current process.
+
+This also means that an app-bundled `System.loadLibrary("mpv")` path or a second independent JNI loader would conflict with the current runtime ownership model and must not be introduced.
+
 ## 4. Recommended implementation order
 
 1. **Native loading spike:** implement and test only the Java/JNI loading boundary. Verify both supported ABIs and all ELF dependencies before wiring a player UI.
