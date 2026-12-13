@@ -23,6 +23,12 @@ The previous GitHub Actions compile log contains missing packages and symbols fr
 
 Therefore, restoring only the two MPV AARs is not a complete solution. Likewise, switching to ordinary upstream Media3 artifacts alone does not provide the custom API surface.
 
+## 2.0.1 CI compile evidence (run 49044308405)
+
+The run completed with failure in `Build Android TV Debug APK`; the APK upload step was skipped and no artifact was produced. The compiler output confirms that the blocker is broader than the MPV JNI package alone. It includes missing custom Media3 symbols (`DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, subtitle-content/offset/selection APIs, and `TrackSelectionRestorer`) as well as missing package namespaces for FFmpeg decoder, ISO playback, MPV player, Transformer, and Muxer.
+
+This is a source/API compatibility failure, not evidence of a Native ABI or device runtime failure. The next useful build milestone is a clean app compile classpath with a documented source for every required custom API, before treating MPV native packaging as the next blocker.
+
 ## 2.1 Upstream integration caveat
 
 The upstream `mpv-android` project explicitly states that it is an Android application, not an importable AAR/library module. Its `MPVLib`, view, and native code are reference material for an app-owned integration; adding an assumed Maven/AAR dependency is not a valid shortcut. Any source reuse must be checked against the exact upstream license and file-level notices.
