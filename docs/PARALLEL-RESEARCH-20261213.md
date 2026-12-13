@@ -33,6 +33,12 @@ Inspection of that fork's module/source tree confirms it contains standard modul
 
 This changes the recovery plan: simply pointing LG at WebHomeTV's Maven repository or rebuilding that July Media3 fork cannot satisfy the full December LG source API. Standard Media3 modules can be restored from the matching fork, but private playback, subtitle/PCM, ISO, HLS timeline, and motion-interpolation contracts need their own exact source provenance or a deliberate LG-owned implementation/refactor. Keep all behavior-bearing contracts intact; no same-package empty stubs.
 
+#### Alternative compatibility-layer reference
+
+`ctowl2018/NewTV2` demonstrates a narrower app-owned compatibility approach: its `DecoderMode`, `SubtitleOffsets`, and `SubtitleSelectionState` are documented as pure value types that are not consumed by the AAR boundary. That pattern may be assessed type-by-type after tracing every LG caller and binary signature. Its `SubtitleContent`, however, explicitly returns `UNSUPPORTED` because transcript extraction was removed. Do not copy that downgrade into LG; preserve the existing subtitle transcript and bitmap/text content features.
+
+Reference: https://github.com/ctowl2018/NewTV2/tree/350d6301e18c5a695d6bcc134859635b60882e2c/app/src/main/java/com/fongmi/android/tv/player/compat
+
 Next action: recover a source revision/artifact set that actually contains each required class, or design a type-by-type LG-owned compatibility refactor. Keep behavior-bearing subtitle transcript and PCM capture APIs intact; do not add empty stubs or silently downgrade features.
 
 ### 2. MPV engine and Runtime integration
