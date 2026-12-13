@@ -54,6 +54,48 @@ class MpvNativeLibrariesTest {
     }
 
     @Test
+    void rejectsSonameMismatch() {
+        expectGradleFailure('ELF DT_SONAME mismatch for libexpected.so on arm64-v8a: libsample.so') {
+            MpvNativeLibraries.requireSoname(syntheticElf(true, true), 'libexpected.so', 'arm64-v8a')
+        }
+    }
+
+    @Test
+    void rejectsUnterminatedSonameString() {
+        byte[] elf = syntheticElf(true, true)
+        elf[256 + 26] = (byte) 'x'
+        expectGradleFailure('Unterminated ELF dependency') {
+            MpvNativeLibraries.soname(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
+    void rejectsUnterminatedDynamicSegment() {
+        byte[] elf = syntheticElf(true, true)
+        ByteBuffer.wrap(elf).order(ByteOrder.LITTLE_ENDIAN).putLong(240, 1L)
+        expectGradleFailure('Unterminated ELF dynamic segment') {
+            MpvNativeLibraries.needed(elf, 'arm64-v8a')
+        }
+    }
+
+    @Test
+    void rejectsPathBasedNeededEntries() {
+        byte[] elf = syntheticElf(true, true)
+        elf[257] = (byte) '/'
+        Set<String> dependencies = MpvNativeLibraries.needed(elf, 'arm64-v8a')
+        expectGradleFailure('libmpv.so contains a path-based DT_NEEDED entry for arm64-v8a') {
+            MpvNativeLibraries.validateUnifiedDependencies('libmpv.so', dependencies, 'arm64-v8a')
+        }
+    }
+
+    @Test
+    void rejectsSplitFfmpegDependencies() {
+        expectGradleFailure('libplayer.so must use unified libffmpeg.so for arm64-v8a; rebuild native artifacts') {
+            MpvNativeLibraries.validateUnifiedDependencies('libplayer.so', ['libffmpeg.so', 'libavcodec.so'] as Set, 'arm64-v8a')
+        }
+    }
+
+    @Test
     void mapsSupportedAbiPairs() {
         assertEquals('armeabi-v7a', AbiApkPackaging.otherAbi('arm64-v8a'))
         assertEquals('arm64-v8a', AbiApkPackaging.otherAbi('armeabi-v7a'))
@@ -67,9 +109,7 @@ class MpvNativeLibrariesTest {
 
 
     private static byte[] syntheticElf(boolean wide, boolean includeSoname) {
-        byte[] strings = new byte[27]
         byte[] table = '\u0000libffmpeg.so\u0000libsample.so\u0000'.getBytes('UTF-8')
-        System.arraycopy(table, 0, strings, 0, table.length)
 
         int headerSize = wide ? 64 : 52
         int phoff = headerSize
