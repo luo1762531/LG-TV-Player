@@ -352,3 +352,18 @@ This is an LG-specific behavior improvement, not the source of the 300 missing-s
 - Updated `.github/workflows/android.yml`: below-16-KiB PT_LOAD alignment remains a hard failure for `arm64-v8a` and `x86_64`; 32-bit ABI alignment remains visible as informational audit output and does not fail the 64-bit 16-KiB gate. No alignment check was removed from either 64-bit ABI.
 - The new workflow change was committed on `repair/rtmp-classpath-fix` with an explicit `[mpv-audit]` marker so a fresh audit run is queued after the existing workflow jobs.
 - This does not establish full device compatibility: APK ZIP alignment, RELRO layout, runtime assumptions, and an actual 16-KiB emulator/device playback test still remain required.
+
+
+## 2026-12-14 twelfth continuation: upstream FongMi runtime packaging contract verified
+- Inspected the public FongMi/TV source at commit `ebb3b5b01325cd16da93e07646368e6df3a055c9`: `runtime/build.gradle`, `buildSrc/.../AbiApkPackaging.groovy`, `buildSrc/.../MpvNativeLibraries.groovy`, and `buildSrc/.../PrepareRuntimeTask.groovy`.
+- FongMi's MPV runtime is deliberately split into two separately versioned input archives: `app/libs/lib-mpvplayer-release.aar` and `app/libs/lib-decoder-ffmpeg-release.aar`. The MPV AAR contributes exactly `libmpv.so` and `libplayer.so` to the runtime payload; the FFmpeg AAR contributes the unified `libffmpeg.so` and JNI bridge `libffmpegJNI.so` (plus optional Dolby Vision JNI).
+- The host app excludes `libmpv.so` and `libplayer.so` from its own APK JNI merge and ships them in a separate MPV runtime module. The runtime task validates both AARs before packaging. It rejects split FFmpeg libraries, requires both MPV libraries to depend on unified `libffmpeg.so`, requires `libplayer.so` to depend on `libmpv.so`, and records the MPV AAR's `libc++_shared.so` SHA-256 as a host-library identity.
+- This is a stronger incompatibility finding for the candidate `mpvlib-fongmi-1.1.11.2.aar`: its audited AAR bundles `libffmpeg.so` inside the same archive and exposes a different Java/JNI API. It is not a drop-in replacement for FongMi's two-AAR runtime contract. Do not rename it to `lib-mpvplayer-release.aar`; that would not create the missing FFmpeg decoder AAR or expected JNI bridge.
+- The upstream FongMi/TV repository tree at the inspected commit contains no `lib-mpvplayer-release.aar` or `lib-decoder-ffmpeg-release.aar` binary; the files are expected local build inputs. The public app source therefore does not by itself provide those proprietary/private binary artifacts.
+- The public app source also shows the missing API families are used as a coordinated Media3 fork surface across ExoPlayer and MPV engines (for example, `PlayerManager.java`, `MpvPlayerEngine.java`, subtitle translation, track restoration, ISO/HLS and Transformer integrations). This is not safely replaced by adding a single stock Media3 Maven dependency.
+- Decision: keep candidate AAR as a source of adapter design ideas only; seek the exact matching open source or independently implement a smaller LG-owned player contract rather than trying to reconstruct the whole private FongMi extension layer.
+
+### Updated build status
+- Run #108's `Diagnose Media3 compile classpath` step completed successfully and the workflow advanced into `Build Android TV Debug APK`. This is the first observed run to reach the actual APK build step after the dependency diagnosis; it is still in progress and no APK upload has completed.
+- Run #113 (`49301536405`) remains pending behind the active run; it contains the updated 64-bit-only 16-KiB ELF gate.
+- No production dependency or native runtime file has been changed; this checkpoint is research/documentation only.
