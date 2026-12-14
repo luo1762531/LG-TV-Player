@@ -229,3 +229,36 @@ Research-only addendum: no production code, dependency coordinates, repository c
 3. Add LiveParser fixture tests before any parser refactor.
 4. Design LG-owned MPV wrapper against pinned `MPVLib` Java signatures; prove both ABI JNI parity before runtime packaging.
 5. Port only the needed MPV semantics tests and Exo PCM/timeshift tests after their respective engines compile.
+
+
+## 2026-12-14 continuation 6: Run #107 failure and Media3 source-branch audit
+
+### Ten workstreams checked
+
+1. **Run #107 final status:** Actions run `49297338138`, commit `01738cf6a3c9c037b04659d45725a6b0d8f5e0b5`, completed with `failure`. Job `Build Android TV APK` failed. The active build step was `Build Android TV Debug APK`; the APK upload step was skipped.
+2. **Artifact verification:** Run #107 has only `LG-TV-Player-JUnit-reports` (21,887 bytes). There is no `LG-TV-Player-APK` artifact. No APK was produced or verified in this run.
+3. **Tests and setup:** Java 21 setup, Android SDK setup, BuildSrc unit tests, Google Maven endpoint checks, playback/parse cancellation tests, MPV integration input diagnostics and Media3 compile-classpath diagnostics all completed successfully.
+4. **Compiler failure size:** Javac emitted 300 `error:` diagnostics across 12 LG source files. This is a broad compile-time API mismatch, not a single missing Maven coordinate or a transient download failure.
+5. **Missing shared/player APIs:** The compiler reports missing `DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, `DiscMenuState`, `PlayerTransferState.PlaybackSettings`, `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `TrackSelectionRestorer`, `VideoTransform` and related contracts.
+6. **Missing Exo/ISO/subtitle/audio APIs:** The compiler reports missing `HlsPlaybackTimeline`, `IsoDiscPreparation`, `SubtitleTrackInfo`, `AudioClipReader`, `TimeshiftTimeline`, `MatroskaSubtitleFileReader`, `MatroskaExtractor.CueIndex`, `FfmpegMotionInterpolationController`, and PCM types including `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer` and `Pcm16MonoConverter`.
+7. **MPV bridge inputs:** The compiler reports missing `androidx.media3.mpvplayer.MpvPlayer`, `MpvPlayerConfig`, `MpvDecoderMode`, `MpvEdl` and nested MPV types. CI's MPV input diagnostic ran, but the expected local MPV AAR/source entry points are absent. An external Runtime APK cannot satisfy Java compile-time imports in the host app.
+8. **Separate Media3 source branch checked:** The exact WebHomeTV lock at `webhtv/webhtv@0eedf2f806dd569c95c82269945bb8ce30a5d495` points to a separate Media3 source branch at commit `e3e922d5c01bc0b564849940fe589daf37360d15`. Its recursive tree contains 8,955 entries. A source-path scan found no files named for the missing private contracts queried (including DecoderMode, DiscMenuController, SubtitleContent, SubtitleOffsets, SubtitleSelectionState, SubtitleTrackInfo, TimeshiftTimeline, FfmpegMotionInterpolationController, AudioClipReader or MpvPlayer). This is a source-tree audit, not a claim that every generated binary was independently decompiled.
+9. **Two concrete API mismatches verified:** At that exact Media3 source commit, `PlayerTransferState.java` does not define nested `PlaybackSettings`. `TrackSelectionUtil` exists under `androidx.media3.exoplayer.trackselection`, while LG imports `androidx.media3.common.util.TrackSelectionUtil`. Merely resolving the pinned Media3 artifacts cannot resolve these mismatches.
+10. **Branch/PR/audit safety:** PR #1 remains open and Draft, targeting `repair/media3-baseline`. The `fongmi` branch remains at `629ab68c2343457d1e323a2e786a9f0767a3b0ca`. The MPV AAR audit job was skipped because it runs only for `workflow_dispatch`; its ELF audit should be hardened to fail if a native library has no PT_LOAD segments, since an empty alignment loop can currently pass.
+
+### Current engineering decision
+
+- Do not add more repositories or simply bump Media3: dependency resolution and the required published module checks already pass.
+- Do not add empty stubs or replace subtitle/PCM/disc features with `null`, empty buffers or `UNSUPPORTED`.
+- Split the recovery into three compile-time boundaries: (a) LG-owned shared PlayerEngine/subtitle contracts, (b) Exo-specific HLS/ISO/PCM/decoder contracts, and (c) an independently sourced MPV Java/JNI bridge.
+- The WebHomeTV Media3 source branch is a useful reproducible base, but the exact source tree and the two verified package/API mismatches show it is not a drop-in source for LG's private API set.
+- Next: build a missing-type-to-call-site matrix, then implement one behavior-preserving adapter slice and run focused tests before triggering another full APK build.
+
+### Run and source references
+
+- Run #107: https://github.com/luo1762531/LG-TV-Player/actions/runs/49297338138
+- PR #1: https://github.com/luo1762531/LG-TV-Player/pull/1
+- WebHomeTV source commit: https://github.com/webhtv/webhtv/commit/e3e922d5c01bc0b564849940fe589daf37360d15
+- WebHomeTV lock snapshot: https://github.com/webhtv/webhtv/tree/0eedf2f806dd569c95c82269945bb8ce30a5d495/third_party
+
+No production Java/Kotlin source, Gradle dependency, AAR, native payload, signing policy or UI was changed in this continuation. The research checkpoint was updated only; the Android workflow ignores Markdown-only pushes, so no redundant build was triggered.
