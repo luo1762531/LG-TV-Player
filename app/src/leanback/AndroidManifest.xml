@@ -27,6 +27,11 @@
             android:value="540" />
 
         <activity
+            android:name=".ui.activity.AppCenterActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
+
+        <activity
             android:name=".ui.activity.HomeActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
             android:exported="true"
