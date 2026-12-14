@@ -394,3 +394,10 @@ This is an LG-specific behavior improvement, not the source of the 300 missing-s
 - The corrected 16-KiB gate now passes the audited 64-bit ABI libraries: all four shared objects in `arm64-v8a` and `x86_64` have PT_LOAD alignment `0x4000`. The audit still records 4-KiB alignment in selected 32-bit libraries as informational; this does not imply 32-bit support on 16-KiB devices.
 - Run #113's Android TV build job is still progressing through the test and dependency-diagnostic stages; its latest state is `Diagnose Media3 compile classpath`. It has not yet reached APK compilation, so the successful AAR audit must not be reported as a successful APK build.
 - Run #108's actual APK compile failed with 100 javac errors and no APK artifact; see the preceding checkpoint for the grouped missing API inventory.
+
+
+## 2026-12-14 fifteenth continuation: public FongMi Media3 fork checked against all missing types
+- Inspected `FongMi/media` repository, Apache-2.0, `release` branch at commit `2bc207851df311340767e913931ca7b28cab1794` (8,613 tree entries).
+- Its public tree contains the standard Media3 library modules (`common`, `exoplayer`, `exoplayer_hls`, `decoder_ffmpeg`, `transformer`, `extractor`, `ui`, etc.), but none of the missing FongMi TV extension source paths were present: no `DecoderMode`, `DiscMenuController`, `SubtitleContent`, `SubtitleOffsets`, `SubtitleTrackInfo`, `TrackSelectionRestorer`, `MpvPlayer`, `HlsPlaybackTimeline`, `IsoDiscPreparation`, `AudioClipReader`, or `FfmpegMotionInterpolationController` source.
+- This confirms the public `FongMi/media` fork is not the complete dependency needed by the current TV application. It may be a valid upstream base for rebuilding stock Media3 modules, but adding its normal modules alone will not resolve the private/custom API surface.
+- Recovery strategy remains: identify a compatible public implementation per API family, or implement a smaller LG-owned equivalent with tests. Do not add stock Media3 dependencies again as a supposed fix; they are already present and resolve successfully in CI.
