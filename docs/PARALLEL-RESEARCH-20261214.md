@@ -141,3 +141,28 @@ This addendum is research-only. No production Java/Kotlin source, Gradle depende
 - **P2 — independent LG UI:** preserve Leanback/mobile shells until the app compiles and playback tests pass.
 
 Research-only addendum: no production code, dependency coordinates, repository configuration, AAR/native payload, signing behavior or APK was changed in this continuation.
+
+
+## 2026-12-14 continuation 3: ten-track repository and Media3 provenance verification
+
+### Ten parallel checks completed
+
+1. **Branch safety:** GitHub confirms `fongmi` remains at `629ab68c2343457d1e323a2e786a9f0767a3b0ca`; the repair branch is at `6e60cba1adcceefe2103355f7bbe178917726ca2`. No write was made to `fongmi`.
+2. **PR state:** PR #1 remains open, Draft, and unmerged. Its head is still the repair branch. Keep it Draft; do not merge while compilation is failing.
+3. **Latest CI job:** Run #99 is still failed. Setup, BuildSrc tests, cancellation tests, MPV input diagnostics and Media3 classpath diagnostics succeeded; the Leanback Java compile failed; APK upload was skipped.
+4. **Artifact audit:** Run #99 has a JUnit-report artifact only. There is no `LG-TV-Player-APK` artifact. Thus there is still no verified APK from this run.
+5. **Workflow policy:** `.github/workflows/android.yml` ignores Markdown-only pushes. A documentation checkpoint will not trigger a new Android build; a source/dependency change or manual dispatch is required.
+6. **Media3 pin provenance:** LG's `settings.gradle` points to the immutable WebHTV snapshot `0eedf2f806dd569c95c82269945bb8ce30a5d495`. The lock at that exact snapshot pins FongMi Media3 source commit `e3e922d5c01bc0b564849940fe589daf37360d15`, version `1.11.0-alpha01-fongmi`, and 19 ordered patches plus six artifact overrides with AAR/source SHA-256 values. This is a real reproducible Media3 source/artifact baseline, not merely an unpinned Maven mirror.
+7. **Important boundary of that pin:** The pinned lock's patch list is focused on Media3 playback/parser safety, ISO data-source behavior, HLS cache safety, AVS3/ALAC and diagnostics. It does not establish provenance for the private app contracts imported by LG, such as `DiscMenuController`, `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `SubtitleTrackInfo`, PCM capture contracts, `AudioClipReader` or the separate `androidx.media3.mpvplayer` package. Therefore the Maven pin is valid for the base/forked Media3 modules but not sufficient to compile all LG player sources.
+8. **Actual LG engine coupling:** The inspected `PlayerEngine.java` interface directly exposes private Media3 subtitle, decoder-mode and disc-menu types. `ExoPlayerEngine.java` additionally imports Media3 PCM capture, FFmpeg motion interpolation, ISO navigation and end-trim source classes. `MpvPlayerEngine.java` imports the same shared subtitle/decoder types plus `MpvPlayer`, `MpvPlayerConfig`, `MpvDecoderMode` and `MpvEdl`. This confirms there are at least three separable contracts: shared player/subtitle API, Exo-only ISO/PCM/decoder API, and MPV bridge API.
+9. **MPV Runtime packaging:** `runtime/build.gradle` confirms the MPV Runtime APK takes `app/libs/lib-mpvplayer-release.aar` as its input and `app/libs/lib-decoder-ffmpeg-release.aar` as its FFmpeg AAR. The current Git tree contains only `hook-release.aar` and `tvbus-release.aar` in `app/libs`; neither required MPV AAR exists. `runtime/src` contains OCR and Silero sources but no MPV Java bridge. This is a direct repository-tree confirmation, not only a CI log inference.
+10. **Live-source and test boundary:** `LiveParser` currently parses M3U/TXT/JSON in the app source tree and uses interrupt checks in the M3U/TXT loops. The parser has not been modified. Deterministic fixture coverage should be added in the existing test source sets only after confirming their dependencies and source-set wiring; do not alter parser semantics as part of the Media3 recovery.
+
+### Engineering decisions from this pass
+
+- Keep the WebHTV pinned Media3 Maven repository; do not add another duplicate repository or bump Media3 just to chase absent app-private APIs.
+- Treat the 19-patch Media3 lock as the verified base Media3 layer. Continue API provenance work outside that dependency: shared subtitle/player contracts, Exo ISO/PCM contracts, and MPV Java/JNI bridge.
+- The next implementation candidate is a narrow LG-owned boundary around subtitle selection/content/offsets and decoder/disc capabilities, with adapters that preserve existing behavior. The Exo ISO/PCM and MPV bridge remain separate modules/contracts; do not fabricate default/no-op implementations.
+- Restore MPV compile-time Java API separately from the separately installed Runtime APK. Then validate the runtime payload and Java/JNI/native ABI compatibility as a distinct gate.
+- Keep parser fixture tests and stale-generation cancellation tests independent of Media3 work.
+- No production source, Gradle dependency, Maven pin, AAR, native payload, signing rule, runtime verification rule, or UI was changed in this pass. Only this research checkpoint is updated. Because the workflow ignores Markdown-only changes, no new build was triggered.
