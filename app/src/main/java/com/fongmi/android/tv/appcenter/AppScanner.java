@@ -45,7 +45,7 @@ public final class AppScanner {
         Map<String, AppInfo> unique = new LinkedHashMap<>();
         for (ResolveInfo match : matches) {
             if (match.activityInfo == null) continue;
-            if (!match.activityInfo.enabled) continue;
+            if (!match.activityInfo.enabled || !match.activityInfo.exported) continue;
             if (match.activityInfo.applicationInfo == null
                     || !match.activityInfo.applicationInfo.enabled) continue;
 
