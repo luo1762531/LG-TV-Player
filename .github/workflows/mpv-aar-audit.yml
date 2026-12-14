@@ -1,0 +1,160 @@
+name: MPV AAR Binary Audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mpv-aar-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Audit pinned FongMi MPV AAR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Set up audit workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          echo "Release: Riteshp2001/mpvlibAndroid v1.1.11.2" | tee audit/REPORT.md
+          echo "Asset: mpvlib-fongmi-1.1.11.2.aar" | tee -a audit/REPORT.md
+          echo "Expected SHA-256: ce4b63f08d156d4a1628f06d0b9694b9a20eb809d84a9acd3efb56c37b279a44" | tee -a audit/REPORT.md
+
+      - name: Download pinned release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://github.com/Riteshp2001/mpvlibAndroid/releases/download/v1.1.11.2"
+          curl --fail --location --retry 3 --retry-delay 2 "$base/mpvlib-fongmi-1.1.11.2.aar" -o audit/mpvlib-fongmi-1.1.11.2.aar
+          curl --fail --location --retry 3 --retry-delay 2 "$base/mpvlib-fongmi-renderer-sdk-1.1.11.2.zip" -o audit/mpvlib-fongmi-renderer-sdk-1.1.11.2.zip
+          printf '%s  %s\n' "ce4b63f08d156d4a1628f06d0b9694b9a20eb809d84a9acd3efb56c37b279a44" "audit/mpvlib-fongmi-1.1.11.2.aar" | sha256sum --check
+          printf '%s  %s\n' "f5d1f104cc9ac839324f7b1cacc96c69350aed93521633fdb8442727c726f091" "audit/mpvlib-fongmi-renderer-sdk-1.1.11.2.zip" | sha256sum --check
+          {
+            echo
+            echo "## Asset integrity"
+            sha256sum audit/mpvlib-fongmi-1.1.11.2.aar audit/mpvlib-fongmi-renderer-sdk-1.1.11.2.zip
+            du -h audit/mpvlib-fongmi-1.1.11.2.aar audit/mpvlib-fongmi-renderer-sdk-1.1.11.2.zip
+          } | tee -a audit/REPORT.md
+
+      - name: Inspect AAR archive and ABI coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          aar="audit/mpvlib-fongmi-1.1.11.2.aar"
+          unzip -t "$aar" | tail -n 2
+          unzip -q "$aar" -d audit/aar
+          {
+            echo
+            echo "## AAR archive entries"
+            unzip -Z1 "$aar" | sort
+            echo
+            echo "## ABI coverage"
+          } >> audit/REPORT.md
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            if unzip -Z1 "$aar" | grep -q "^jni/$abi/"; then
+              echo "FOUND: jni/$abi/" | tee -a audit/REPORT.md
+            else
+              echo "MISSING: jni/$abi/" | tee -a audit/REPORT.md
+              exit 1
+            fi
+          done
+          find audit/aar/jni -type f -name '*.so' -print | sort | tee audit/native-libraries.txt
+          test -s audit/native-libraries.txt
+          {
+            echo
+            echo "## Native library inventory"
+            cat audit/native-libraries.txt
+          } >> audit/REPORT.md
+
+      - name: Inspect Java API and Media3 compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          classes="audit/aar/classes.jar"
+          test -s "$classes"
+          jar tf "$classes" | sort > audit/java-classes.txt
+          {
+            echo
+            echo "## MPV Java/Kotlin classes"
+            grep -E '^(is/xyz/mpv/|androidx/media3/mpvplayer/)' audit/java-classes.txt || true
+            echo
+            echo "## Expected FongMi Player API check"
+          } >> audit/REPORT.md
+          if grep -q '^androidx/media3/mpvplayer/MpvPlayer.class$' audit/java-classes.txt; then
+            echo "FOUND: androidx.media3.mpvplayer.MpvPlayer" | tee -a audit/REPORT.md
+          else
+            echo "NOT PRESENT: androidx.media3.mpvplayer.MpvPlayer (LG needs its own adapter)" | tee -a audit/REPORT.md
+          fi
+          if grep -q '^is/xyz/mpv/MPVLib.class$' audit/java-classes.txt; then
+            javap -classpath "$classes" -p is.xyz.mpv.MPVLib > audit/MPVLib.javap.txt
+            {
+              echo
+              echo "### MPVLib public/declared API"
+              cat audit/MPVLib.javap.txt
+            } >> audit/REPORT.md
+          else
+            echo "MPVLib JVM class name differs; inspect java-classes.txt" | tee -a audit/REPORT.md
+          fi
+
+      - name: Inspect ELF dependencies and 16 KB page alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v readelf
+          : > audit/elf-report.txt
+          failed=0
+          while IFS= read -r so; do
+            echo "=== $so ===" | tee -a audit/elf-report.txt
+            file "$so" | tee -a audit/elf-report.txt
+            readelf -h "$so" | grep -E 'Class:|Machine:' | tee -a audit/elf-report.txt
+            readelf -d "$so" 2>/dev/null | grep 'NEEDED' | tee -a audit/elf-report.txt || true
+            while IFS= read -r align; do
+              value=$((align))
+              if (( value < 16384 )); then
+                echo "FAIL: PT_LOAD alignment $align is below 0x4000" | tee -a audit/elf-report.txt
+                failed=1
+              else
+                echo "PASS: PT_LOAD alignment $align" | tee -a audit/elf-report.txt
+              fi
+            done < <(readelf -lW "$so" | awk '$1 == "LOAD" { print $NF }')
+          done < audit/native-libraries.txt
+          cat audit/elf-report.txt >> audit/REPORT.md
+          if (( failed != 0 )); then
+            echo "One or more native libraries do not meet the 16 KB PT_LOAD alignment check."
+            exit 1
+          fi
+
+      - name: Inspect renderer SDK archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip="audit/mpvlib-fongmi-renderer-sdk-1.1.11.2.zip"
+          unzip -t "$zip" | tail -n 2
+          unzip -Z1 "$zip" | sort > audit/renderer-sdk-files.txt
+          {
+            echo
+            echo "## Renderer SDK file inventory"
+            cat audit/renderer-sdk-files.txt
+          } >> audit/REPORT.md
+          grep -Ei 'license|copying|notice|readme|manifest|version|placebo|motion|vulkan' audit/renderer-sdk-files.txt > audit/renderer-sdk-review.txt || true
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LG-MPV-AAR-Audit
+          path: |
+            audit/REPORT.md
+            audit/java-classes.txt
+            audit/MPVLib.javap.txt
+            audit/native-libraries.txt
+            audit/elf-report.txt
+            audit/renderer-sdk-files.txt
+            audit/renderer-sdk-review.txt
+          if-no-files-found: warn
+          retention-days: 14
