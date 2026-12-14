@@ -344,3 +344,11 @@ This is an LG-specific behavior improvement, not the source of the 300 missing-s
 - Run #108 (`49300463930`) remains in progress. Its build job has passed the JVM test gates and is still on `Diagnose Media3 compile classpath`; APK compile/upload steps have not started.
 - Run #112 (`49300969932`, head `f131f2d67323852500515ae042312196bb4f4ac8`) remains pending with no jobs yet, queued behind the active workflow.
 - No APK has been produced. No production playback code, dependencies, AARs, native libraries or main branch were changed.
+
+
+## 2026-12-14 eleventh continuation: align 16-KiB CI gate with Android's documented ABI scope
+- Rechecked the native-library gate against Android's official 16-KiB page-size guidance. The documented compatibility checks specifically identify `arm64-v8a` and `x86_64` ELF shared libraries; Google Play's requirement is for apps targeting Android 15+ on 64-bit devices.
+- The previous audit treated 4-KiB PT_LOAD alignment in `armeabi-v7a` and `x86` as a blocking 16-KiB failure even though both 64-bit ABIs in this candidate passed. This made the audit status misleadingly red for the question it was intended to answer.
+- Updated `.github/workflows/android.yml`: below-16-KiB PT_LOAD alignment remains a hard failure for `arm64-v8a` and `x86_64`; 32-bit ABI alignment remains visible as informational audit output and does not fail the 64-bit 16-KiB gate. No alignment check was removed from either 64-bit ABI.
+- The new workflow change was committed on `repair/rtmp-classpath-fix` with an explicit `[mpv-audit]` marker so a fresh audit run is queued after the existing workflow jobs.
+- This does not establish full device compatibility: APK ZIP alignment, RELRO layout, runtime assumptions, and an actual 16-KiB emulator/device playback test still remain required.
