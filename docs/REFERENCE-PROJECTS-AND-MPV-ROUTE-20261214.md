@@ -53,6 +53,20 @@ OwnTV 仓库声明 GPL-3.0。可以研究架构和公开行为；若要复制或
 4. **统一接口**：再把 LG 的播放器能力接口逐步从 FongMi 私有类型迁出。
 5. **产品 UI**：LibreTV 仅参考焦点/搜索/选集交互；LG 保留独立视觉和现有 TV/手机双端。
 
+## CI 证据补充（Run #113）
+
+对 GitHub Actions Run `49301536405` 的失败 job `151696404920` 重新检查后，得到以下确定结果：
+
+- Gradle 成功解析了 `androidx.media3:media3-common`、`media3-exoplayer` 等 `1.11.0-alpha01-fongmi` AAR；所以这不是“完全没有 Media3 依赖”。
+- 工作流逐个扫描了 runner 缓存内 Media3 AAR 的 `classes.jar`，并未找到本项目检查的扩展类；编译器随后报出大量 `cannot find symbol`。
+- 本次编译共出现 301 条 Java 编译错误，涉及至少 13 个源码文件。
+- 主要缺失域包括：MPV Player / MPV subtitle loader、字幕内容与偏移类型、DecoderMode / DiscMenuController、PCM source / timed buffer、ISO / HLS 时间轴、SubtitleTrackInfo、AudioClipReader、CueIndex、TimeshiftTimeline、BDJ Runtime。
+- MPV 审计步骤同时报告 LG 工作树中缺少 `app/src/main/java/androidx/media3/mpvplayer/MpvPlayer.java` 和 `MpvPlayerConfig.java`。
+
+因此，当前真正阻塞不是只补一个 AAR 或一个 import。要先对齐整套 Media3 扩展 API 与 LG 源码版本；MPV Player 则必须独立补齐其适配层和 Native 依赖。不要通过空壳同名类掩盖编译错误。
+
+Run #113 的 MPV AAR 静态审计 job 成功，只代表候选 AAR 文件/ABI/ELF 检查通过；不代表它提供上述 Media3 扩展 API，也不代表 APK 编译或设备播放成功。
+
 ## 本轮安全边界
 
 - 只新增本参考项目审计文档。
