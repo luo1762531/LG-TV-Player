@@ -1,0 +1,76 @@
+package com.fongmi.android.tv.ui.activity;
+
+import android.content.Intent;
+import android.os.Bundle;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.viewbinding.ViewBinding;
+import com.fongmi.android.tv.appcenter.AppCenterPreferences;
+import com.fongmi.android.tv.appcenter.AppInfo;
+import com.fongmi.android.tv.appcenter.AppScanner;
+import com.fongmi.android.tv.databinding.ActivityAppCenterBinding;
+import com.fongmi.android.tv.ui.adapter.AppCenterAdapter;
+import com.fongmi.android.tv.ui.base.BaseActivity;
+import java.util.ArrayList;
+import java.util.List;
+
+public class AppCenterActivity extends BaseActivity implements AppCenterAdapter.Listener {
+    private ActivityAppCenterBinding binding;
+    private AppCenterAdapter adapter;
+    private AppCenterPreferences preferences;
+
+    @Override protected ViewBinding getBinding() {
+        binding = ActivityAppCenterBinding.inflate(getLayoutInflater());
+        return binding;
+    }
+
+    @Override protected void initView(Bundle state) {
+        preferences = new AppCenterPreferences(this);
+        binding.recycler.setHasFixedSize(true);
+        binding.recycler.setItemAnimator(null);
+        binding.recycler.setLayoutManager(new GridLayoutManager(this, 5));
+        adapter = new AppCenterAdapter(this, this);
+        binding.recycler.setAdapter(adapter);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        List<AppInfo> visible = new ArrayList<>();
+        for (AppInfo app : AppScanner.scan(this, true)) {
+            if (!preferences.isHidden(app.getComponentKey())) visible.add(app);
+        }
+        adapter.setItems(visible);
+        restoreFocus();
+    }
+
+    private void restoreFocus() {
+        if (adapter.getItemCount() == 0) return;
+        int position = adapter.indexOf(preferences.getLastFocusedComponent());
+        if (position < 0) position = 0;
+        final int target = position;
+        binding.recycler.scrollToPosition(target);
+        binding.recycler.post(() -> {
+            RecyclerView.ViewHolder holder = binding.recycler.findViewHolderForAdapterPosition(target);
+            if (holder != null) holder.itemView.requestFocus();
+        });
+    }
+
+    @Override public void onAppFocused(AppInfo app) {
+        preferences.setLastFocusedComponent(app.getComponentKey());
+    }
+
+    @Override public void onAppClicked(AppInfo app) {
+        preferences.setLastFocusedComponent(app.getComponentKey());
+        Intent launch = getPackageManager().getLeanbackLaunchIntentForPackage(app.getPackageName());
+        if (launch == null) {
+            launch = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+            launch.setComponent(app.getComponentName());
+        }
+        try {
+            startActivity(launch);
+        } catch (Exception ignored) {
+            try { startActivity(new Intent(Intent.ACTION_MAIN).setComponent(app.getComponentName())); }
+            catch (Exception ignoredAgain) { }
+        }
+    }
+}
