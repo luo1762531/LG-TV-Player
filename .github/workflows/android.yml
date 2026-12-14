@@ -41,8 +41,19 @@ jobs:
       - name: Run build logic unit tests
         run: ./gradlew -p buildSrc test --no-daemon --stacktrace --console=plain
 
+      - name: Check Google Maven plugin endpoints
+        shell: bash
+        run: |
+          set -u
+          for url in \
+            https://dl.google.com/dl/android/maven2/com/android/application/com.android.application.gradle.plugin/9.5.1/com.android.application.gradle.plugin-9.5.1.pom \
+            https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/9.5.1/gradle-9.5.1.pom; do
+            echo "=== $url ==="
+            curl -sSIL --retry 2 --retry-delay 2 --max-time 30 "$url" || true
+          done
+
       - name: Run playback and parse cancellation gate unit tests
-        run: ./gradlew :catvod:testDebugUnitTest --no-daemon --stacktrace --console=plain
+        run: ./gradlew :catvod:testDebugUnitTest --no-daemon --stacktrace --console=plain --info
 
       - name: Archive JVM test reports
         if: always()
