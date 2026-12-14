@@ -5,6 +5,7 @@
     <string name="home_live">Live</string>
     <string name="home_search">Search</string>
     <string name="home_keep">Keep</string>
+    <string name="home_apps">Apps</string>
     <string name="home_push">Connect</string>
     <string name="home_setting">Setting</string>
     <string name="home_history">History</string>
