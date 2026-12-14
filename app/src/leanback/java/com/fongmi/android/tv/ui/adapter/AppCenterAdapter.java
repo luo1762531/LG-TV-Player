@@ -19,6 +19,7 @@ public final class AppCenterAdapter extends RecyclerView.Adapter<AppCenterAdapte
     public interface Listener {
         void onAppFocused(AppInfo app);
         void onAppClicked(AppInfo app);
+        void onAppLongClicked(AppInfo app);
     }
     private final Context context;
     private final Listener listener;
@@ -64,6 +65,10 @@ public final class AppCenterAdapter extends RecyclerView.Adapter<AppCenterAdapte
             if (focused) listener.onAppFocused(app);
         });
         holder.itemView.setOnClickListener(view -> listener.onAppClicked(app));
+        holder.itemView.setOnLongClickListener(view -> {
+            listener.onAppLongClicked(app);
+            return true;
+        });
     }
     @Override public int getItemCount() { return items.size(); }
     static final class Holder extends RecyclerView.ViewHolder {
