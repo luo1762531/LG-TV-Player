@@ -252,3 +252,53 @@ This is an LG-specific behavior improvement, not the source of the 300 missing-s
 ### 5. Scope and safety
 - The only code/config change in this continuation is the opt-in CI audit condition. No production Java/Kotlin, Gradle dependencies, AAR/native binaries, Runtime payload, signing configuration, or main branch was changed.
 - `fongmi` remains untouched; PR #1 remains Draft/unmerged. No new APK or successful AAR audit is claimed.
+
+
+## 2026-12-14 ninth continuation: first real MPV AAR audit results
+
+### 1. Run #108 executed the pinned AAR audit
+- Workflow run #108 is `49300463930`, triggered by the explicitly marked push `8d34a9b9f274aa27a55b2ad638c52a3256d02f6b`.
+- Audit job `151691117291` downloaded both pinned release assets and verified their SHA-256 digests successfully.
+- AAR archive integrity passed; all four declared ABIs were present; the Java class inventory and `MPVLib` javap dump were generated.
+- The audit job failed only at the strict 16-KiB ELF load-alignment gate. It uploaded artifact `LG-MPV-AAR-Audit` (artifact ID `16759131655`), which was downloaded and inspected directly.
+
+### 2. Confirmed Java/API result — important positive discovery
+- The AAR does **not** contain `androidx.media3.mpvplayer.MpvPlayer`, `MpvPlayerConfig`, or the FongMi Media3 player wrapper expected by LG. It therefore cannot be dropped into LG as the missing player AAR.
+- It does contain a substantive lower-level JNI API in `is.xyz.mpv.MPVLib`, including create/init/destroy, Surface and OSD Surface attach/replace/detach, commands, property get/set/observe, event/log observers, stream registration, bitmap subtitle frame retrieval, and asynchronous command result methods.
+- Crucially, the actual compiled AAR API exposes `supportsAudioPcm()`, `setAudioPcmCapture(boolean)`, and `readAudioPcm(ByteBuffer, long[])`. This means a PCM capture primitive exists at the native bridge boundary. Earlier statements that the candidate supplied no PCM capture should be narrowed: it supplies a low-level PCM API, but it does not supply LG's `AudioPcmSource` / `PlaybackPcmCapture` / `TimedPcmBuffer` contracts or a tested adapter that maps timestamps, discontinuities, stream identity, buffering and lifecycle into LG's translation pipeline.
+- This creates a plausible LG-owned MPV adapter research path, but does not restore the full Media3/MPV compile API. Before implementation, trace the native PCM buffer's exact sample format, channel count, sample rate, timestamp units, return codes, overflow behavior and thread/lifecycle contract from the matching JNI source and tests.
+
+### 3. ABI and ELF result
+- All four ABI folders are present: `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`.
+- ARM64: all inspected `libc++_shared.so`, `libffmpeg.so`, `libmpv.so`, and `libplayer.so` PT_LOAD segments passed with `0x4000` alignment.
+- armeabi-v7a: `libc++_shared.so` and `libplayer.so` failed; each had PT_LOAD segments aligned at `0x1000`. `libffmpeg.so` and `libmpv.so` passed at `0x4000`.
+- x86: `libc++_shared.so` and `libplayer.so` failed at `0x1000`; `libffmpeg.so` and `libmpv.so` passed at `0x4000`.
+- x86_64: all four libraries passed at `0x4000`.
+- Do not weaken the 16-KiB check. If LG ships ARM32 or x86 variants, those native payloads must be rebuilt or replaced with compliant binaries; the ARM64 variant alone is not evidence of ARM32 compliance.
+
+### 4. Native dependency shape
+- Each ABI's AAR contains four libraries: `libc++_shared.so`, `libffmpeg.so`, `libmpv.so`, `libplayer.so`.
+- `libmpv.so` declares `DT_NEEDED: libffmpeg.so`; `libplayer.so` declares both `libffmpeg.so` and `libmpv.so`. The candidate is a coupled MPV + FFmpeg + JNI stack, not an MPV-only bridge.
+- Its SONAME/dependency naming is materially different from WebHomeTV's MPV stack, which renames its FFmpeg shared libraries to `libmv*`/`libmw*` to isolate them from NextLib. Do not combine or extract only selected files without a process-level linker/ABI analysis.
+- The candidate's own `libc++_shared.so` must be checked against LG's host C++ runtime digest and compatibility metadata before it can be loaded through the existing Runtime APK flow.
+
+### 5. Audit workflow correction
+- The first audit stopped at the ELF gate, so the renderer SDK ZIP inspection step was skipped. Updated the workflow step to use `if: always()`, check that the archive exists, and list nested AAR/JAR/SO/license/version candidates even when ELF validation fails.
+- This correction was committed as `00cec019ef53346abca5ea775234ae6954e0cd77` with the same opt-in marker. A later run is required to verify that the renderer SDK report is now produced; do not treat the first run as having inspected the ZIP.
+
+### 6. Ten-track next actions
+1. Inspect renderer SDK ZIP contents and determine whether it contains the separate FFmpeg AAR required by LG's Runtime task.
+2. Inspect the exact JNI source behind the AAR's PCM methods and document PCM sample format, timestamp, buffer and lifecycle semantics.
+3. Compare the AAR's `MPVLib` load names and JNI symbol contracts with LG's Runtime loader and host C++ digest checks.
+4. Determine whether the MPV + `libffmpeg.so` pair can be loaded safely alongside NextLib FFmpeg in the host process.
+5. Keep ARM64 as the only presently 16-KiB-clean ABI candidate; rebuild or reject ARM32/x86 for 16-KiB shipping requirements.
+6. Compare the AAR's stream callbacks, OSD Surface, bitmap subtitle and track/property API to the minimum LG-owned `MpvPlayer` adapter contract.
+7. Trace transcript subtitle APIs separately; bitmap subtitle frame retrieval is not equivalent to LG's transcript loader/live-output interfaces.
+8. Map low-level PCM capture to LG's timestamped PCM abstractions only after source-level semantics and JVM tests exist.
+9. Keep missing Media3 common, HLS, ISO, Transformer and Matroska types as independent compile blockers.
+10. Do not add this AAR to `app/libs` or modify Runtime packaging until the renderer ZIP, C++ runtime and ABI gates are complete.
+
+### 7. Scope and safety
+- No candidate AAR or native binary was added to LG. No production playback behavior was replaced.
+- The workflow audit gate remains strict. `fongmi` remains untouched; PR #1 remains Draft/unmerged.
+- Run #108's Android TV APK build job was still running when this checkpoint was prepared; no APK result is claimed here.
