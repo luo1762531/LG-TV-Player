@@ -89,3 +89,28 @@ The current LG Leanback presenter/RecyclerView/HorizontalGridView shell is a via
 6. Trigger a new Android build only after a coherent source/API change is ready. Require Leanback and Mobile compile, APK artifact, native ABI and device smoke checks before considering merge.
 
 This checkpoint records research only. No production source, dependency, AAR, native payload, signer policy or application UI was changed in this pass.
+
+
+## 2026-12-14 continuation: exact Run #99 diagnostics and independent MPV bridge route
+
+### Ten-track continuation results
+
+1. **CI and branch state:** Re-read Actions run #99 and its full job log. It is still the latest workflow run in the repository's 20 most recent runs. Run #99 is a push on `repair/rtmp-classpath-fix`, commit `b7517b57f96592fb768e41ce7685b0d3e4166c0e`, and failed after setup, BuildSrc tests, CatVod cancellation tests, dependency checks and duplicate-class validation. No APK artifact was uploaded. The open PR #1 remains Draft and unmerged; default branch remains `fongmi`.
+2. **Compiler error classification:** The failure is not a missing single dependency. The log confirms missing `androidx.media3.exoplayer.iso`, `androidx.media3.mpvplayer`, `SubtitleTrackInfo`, `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, subtitle content contracts and multiple player engine methods. Keep these separated into Media3-private, MPV bridge, ISO/HLS and PCM/audio groups.
+3. **LG PlayerEngine boundary:** LG's current `PlayerEngine` interface directly imports private Media3 types for disc menus, decoder modes, subtitle content/offsets/selection, subtitle track/live output and PCM translation. This makes both Exo and MPV engines compile-coupled to unavailable extensions. A safe future refactor is to define LG-owned interfaces/value types at the app boundary and implement Media3-specific adapters behind Exo/MPV modules. Do not delete capabilities or replace them with unsupported stubs.
+4. **JetStream engine comparison:** JetStream's public `PlayerEngine` interface is substantially smaller and mostly uses standard Media3 `Player` / `PlaybackException` plus app-owned `PlaySpec`, `PlaybackSpecs` and `AudioSpectrumSource`. Its MPV engine implements the same app-owned interface. This is evidence that a smaller engine boundary is feasible, not proof that LG's advanced subtitle/PCM/disc features can be dropped.
+5. **MPV JNI bridge evidence:** JetStream documents a separate JNI bridge build. It rebuilds `libplayer.so` against the exact pinned FFmpeg 9 runtime because the original MPV AAR bridge imports FFmpeg 8 symbol versions while the bundled runtime exports FFmpeg 9 versions. Its verifier checks JNI exports and versioned media symbols for both ARM ABIs. This is a valuable repeatable build/verification pattern for LG's own Runtime.
+6. **Runtime packaging compatibility:** JetStream assembles its MPV module from an MPV AAR plus separately rebuilt native bridge and FFmpeg libraries inside the app. LG instead validates and loads a separately installed Runtime APK, including compatibility ID `mpv-jni-ffmpeg-shared-v1`, ABI metadata, package signer and host `libc++_shared.so` digest. Do not copy JetStream's AAR or swap packaging models without a dedicated adapter and compatibility proof.
+7. **M3U/JSON parser:** LG's `LiveParser` has dedicated M3U, TXT and JSON paths and supports group-title, channel metadata, catch-up attributes and per-URL headers. The current CI gate does not yet establish fixture coverage for quoted/escaped attributes, malformed rows, JSON variants or interrupted parses. Add deterministic tests before parser behavior changes; do not make speculative parser edits.
+8. **Cancellation and playback recovery:** LG's existing `Source` already tracks playback generations, cancels stale work and bounds extraction calls. Extend deterministic race tests around source changes and stale-result publication. Do not add a second resolver/retry loop; keep retry policy bounded and attached to the existing engine/source boundaries.
+9. **TV shell:** Keep the existing Leanback shell. JetStream's focus-aware TV interface is a strong visual/interaction reference, but a broad UI migration before compilation is restored would increase the debugging surface without addressing the blocker.
+10. **Licensing and source provenance:** JetStream's repository is GPL-3.0. Treat its Java/Gradle/native build files as architecture references pending file-level license and notice review. No JetStream source, AAR or native binary was copied into LG in this pass.
+
+### Updated execution decision
+
+- The RTMP duplicate-class problem and dependency resolution are no longer the primary blockers in Run #99.
+- The highest-value next engineering step is an explicit contract inventory for LG's `PlayerEngine`: list each unavailable type, every LG call site, whether it is Exo-only/MPV-only/shared, and the minimum LG-owned interface required to preserve current behavior.
+- In parallel, specify the LG Runtime build contract: pinned MPV and FFmpeg revisions, JNI source baseline, ARM64/ARMv7 build commands, JNI export parity, ELF SONAME/DT_NEEDED, symbol-version checks, 16-KiB alignment, payload hashes and Runtime signer/compatibility metadata.
+- Only after these two inventories are reviewed should a narrow adapter implementation be committed and CI rerun. Keep `fongmi` untouched and PR #1 Draft/unmerged.
+
+This addendum is research-only. No production Java/Kotlin source, Gradle dependency, AAR, native library, signer rule or APK was changed. No new build was triggered.
