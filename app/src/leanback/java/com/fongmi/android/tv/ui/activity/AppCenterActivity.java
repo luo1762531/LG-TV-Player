@@ -6,6 +6,7 @@ import android.widget.Toast;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewbinding.ViewBinding;
+import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.appcenter.AppCenterPreferences;
 import com.fongmi.android.tv.appcenter.AppInfo;
 import com.fongmi.android.tv.appcenter.AppScanner;
