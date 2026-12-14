@@ -85,7 +85,7 @@ public class AppCenterActivity extends BaseActivity implements AppCenterAdapter.
     @Override public void onAppLongClicked(AppInfo app) {
         boolean favorite = !preferences.isFavorite(app.getComponentKey());
         preferences.setFavorite(app.getComponentKey(), favorite);
-        Toast.makeText(this, favorite ? "Added to favorites" : "Removed from favorites", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, favorite ? R.string.app_favorite_added : R.string.app_favorite_removed, Toast.LENGTH_SHORT).show();
         refreshApps();
     }
 
