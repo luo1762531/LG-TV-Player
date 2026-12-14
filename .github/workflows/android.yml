@@ -12,7 +12,8 @@ on:
 
 concurrency:
   group: android-build-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Let an active audit/build finish; rapid repair commits should queue, not cancel the evidence run.
+  cancel-in-progress: false
 
 permissions:
   contents: read
