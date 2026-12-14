@@ -419,5 +419,5 @@ This is an LG-specific behavior improvement, not the source of the 300 missing-s
 - Current app code is deeply coupled to the full FongMi player extension surface: `MpvUtil` constructs `MpvPlayer.Builder` and configures subtitle loader, secondary subtitle selection, proxy, Android output defaults, motion interpolation and subtitle styling; `PlayerManager` integrates disc menus, decoder modes, track restoration, timeshift, ISO, subtitle live output and PCM translation.
 - A standalone MPV engine replacement would require a deliberate adapter and compatibility boundary, not merely a class with the same name. Preserve the existing ExoPlayer engine and avoid swapping in an unavailable/stub MPV class.
 - Recommended recovery order: establish a compiling ExoPlayer baseline using real implementations for shared common/player/subtitle contracts; isolate MPV-only features behind capability interfaces; then build an LG-owned MPV adapter from the audited MPVLib API only after native linker/runtime compatibility is proven.
-### Corrected test count
-- CI XML contains 30 + 3 + 3 + 3 = 39 test cases, all passing. (The initial quick count of 42 was an arithmetic mistake; this corrected total is authoritative.)
+### CI unit-test summary
+- CI XML contains 39 test cases across four suites; all pass with zero failures, errors or skipped tests.
