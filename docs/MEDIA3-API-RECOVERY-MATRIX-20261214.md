@@ -160,3 +160,10 @@ The stronger BuildSrc implementation already rejects an empty PT_LOAD list with 
 5. Only after the dependency graph compiles should app-level parser/player tests and full Leanback/Mobile APK builds be expanded.
 6. Keep `fongmi` untouched and PR #1 Draft until both compile and runtime validation pass.
 
+
+
+## LG-specific PlayerManager delta retained
+
+The only difference among the 17 compared player-related files is `PlayerManager.java`. LG's version adds a guarded MPV-to-Exo fallback for `PlaybackException.ERROR_CODE_DECODING_FAILED` as well as the existing DRM-license fallback. The guard prevents repeated fallback for the same media item and resets for a new item. The upstream version only handles the DRM-license case.
+
+This is an LG-specific behavior improvement, not the source of the 300 missing-symbol diagnostics. Preserve it during dependency recovery and add focused tests for: (a) MPV decoder failure triggers one Exo fallback; (b) Exo initialization/query errors do not trigger that fallback; (c) the same item cannot repeatedly fall back; and (d) a new media item resets the guard.
