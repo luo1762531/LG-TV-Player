@@ -18,6 +18,7 @@ public class AppCenterActivity extends BaseActivity implements AppCenterAdapter.
     private ActivityAppCenterBinding binding;
     private AppCenterAdapter adapter;
     private AppCenterPreferences preferences;
+    private int pendingFocusPosition = RecyclerView.NO_POSITION;
 
     @Override protected ViewBinding getBinding() {
         binding = ActivityAppCenterBinding.inflate(getLayoutInflater());
@@ -31,6 +32,16 @@ public class AppCenterActivity extends BaseActivity implements AppCenterAdapter.
         binding.recycler.setLayoutManager(new GridLayoutManager(this, 5));
         adapter = new AppCenterAdapter(this, this);
         binding.recycler.setAdapter(adapter);
+        binding.recycler.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
+            @Override public void onChildViewAttachedToWindow(android.view.View view) {
+                int position = binding.recycler.getChildAdapterPosition(view);
+                if (position == pendingFocusPosition) {
+                    view.requestFocus();
+                    pendingFocusPosition = RecyclerView.NO_POSITION;
+                }
+            }
+            @Override public void onChildViewDetachedFromWindow(android.view.View view) { }
+        });
     }
 
     @Override protected void onResume() {
@@ -48,10 +59,14 @@ public class AppCenterActivity extends BaseActivity implements AppCenterAdapter.
         int position = adapter.indexOf(preferences.getLastFocusedComponent());
         if (position < 0) position = 0;
         final int target = position;
+        pendingFocusPosition = target;
         binding.recycler.scrollToPosition(target);
         binding.recycler.post(() -> {
             RecyclerView.ViewHolder holder = binding.recycler.findViewHolderForAdapterPosition(target);
-            if (holder != null) holder.itemView.requestFocus();
+            if (holder != null && pendingFocusPosition == target) {
+                holder.itemView.requestFocus();
+                pendingFocusPosition = RecyclerView.NO_POSITION;
+            }
         });
     }
 
