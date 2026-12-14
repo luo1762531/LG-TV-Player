@@ -367,3 +367,21 @@ This is an LG-specific behavior improvement, not the source of the 300 missing-s
 - Run #108's `Diagnose Media3 compile classpath` step completed successfully and the workflow advanced into `Build Android TV Debug APK`. This is the first observed run to reach the actual APK build step after the dependency diagnosis; it is still in progress and no APK upload has completed.
 - Run #113 (`49301536405`) remains pending behind the active run; it contains the updated 64-bit-only 16-KiB ELF gate.
 - No production dependency or native runtime file has been changed; this checkpoint is research/documentation only.
+
+
+## 2026-12-14 thirteenth continuation: first full APK compile attempt and missing-API inventory
+- Run #108 (`49300463930`) completed with failure at `Build Android TV Debug APK`; artifact upload was skipped. No APK was produced.
+- The compile step reached javac and reported exactly `100 errors` (plus 3 warnings), across 13 affected Java source files. The unique missing-type inventory extracted from the full job log contains 28 symbols:
+  - Media3 common/player: `DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, `DiscMenuState`, `PlaybackSettings`, `VideoTransform`, `TimeshiftTimeline`, `TrackSelectionRestorer`, `TrackSelectionUtil`.
+  - Subtitle/transcript: `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `SubtitleTrackInfo`, `LiveOutput`, `DefaultSubtitleContentLoader`, `MatroskaSubtitleFileReader`, `MpvSubtitleContentLoader`.
+  - MPV/FFmpeg/PCM: `MpvPlayer`, `AudioPassthroughChange`, `VideoOutputOption`, `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `Pcm16MonoConverter`, `FfmpegMotionInterpolationController`.
+  - HLS/ISO/Transformer/Matroska: `HlsPlaybackTimeline`, `IsoDiscPreparation`, `AudioClipReader`, `CueIndex`.
+- Highest-error source files: `PlayerManager.java` (32? compiler references are numerous), `PlayerEngine.java`, `AudioSubtitleTranslation.java`, `PrefetchedAudioSubtitleTranslation.java`, `RealtimeAudioTranslation.java`, `SubtitleFileContent.java`, and related subtitle/track helpers. The log's 100-error cap means this is a first-error inventory, not proof that no additional errors exist after these are resolved.
+- The Media3 classpath diagnosis step itself passed; it confirms the configured stock dependencies resolve, but it cannot provide FongMi-only extensions. The failure is at Java symbol resolution, not Maven/network resolution.
+- Additional public-reference check: `zhoujck/DIY_TvBox` (Apache-2.0) contains a small set of compatibility shims, including a real external subtitle file loader and a transcript dialog cache. However its `SubtitleTranscriptSession.forMediaItem()` explicitly returns null and its own source comments state that the playable transcript parser path is still inactive because the real transcript design is private. It does not include the complete missing API surface (the tree only contains four Media3 shim source files), so it is not a safe full compile fix.
+- Additional public-reference check: `ctowl2018/NewTV2` contains compatibility classes for `SubtitleContent` and `SubtitleOffsets`, but the inspected `SubtitleContent` implementation deliberately reports `UNSUPPORTED` for the actual transcript path. It is a UI-preserving fallback, not a functional replacement. Do not import these classes just to make javac green.
+- Decision: split the remaining recovery into independently testable packages. Priority order: (1) stock Media3 + common/player extensions; (2) subtitle content and track info; (3) MPV player adapter/PCM; (4) HLS/ISO/Matroska/Transformer helpers. Only implement classes with a complete behavioral contract and tests; keep unsupported advanced features explicitly unavailable rather than faking them.
+
+### Run queue
+- Run #113 (`49301536405`) is queued with the corrected 64-bit-only 16-KiB gate; it has not yet started.
+- PR #1 remains open and Draft; no main-branch changes and no production dependency or source edits were made in this checkpoint.
