@@ -114,3 +114,30 @@ This checkpoint records research only. No production source, dependency, AAR, na
 - Only after these two inventories are reviewed should a narrow adapter implementation be committed and CI rerun. Keep `fongmi` untouched and PR #1 Draft/unmerged.
 
 This addendum is research-only. No production Java/Kotlin source, Gradle dependency, AAR, native library, signer rule or APK was changed. No new build was triggered.
+
+
+## 2026-12-14 continuation 2: dependency provenance and exact missing-artifact boundary
+
+### New decisive evidence
+
+1. **The custom Media3 Maven repository is already configured.** LG `settings.gradle` pins the WebHTV repository snapshot `webhtv/webhtv@0eedf2f806dd569c95c82269945bb8ce30a5d495` as a Maven repository. The repository tree contains the expected published Media3 1.11.0-alpha01-fongmi artifacts for 17 modules, including `media3-common`, `media3-exoplayer`, `media3-exoplayer-hls`, datasource, extractor, session and UI. The build already passes dependency-resolution and required-module checks. Therefore, simply adding another Maven repository or bumping the Media3 version is not the next fix.
+2. **The published repository does not contain the separate MPV player artifact.** Its indexed Media3 module list has no `media3-mpvplayer`, `media3-exoplayer-iso`, or `media3-exoplayer-libass` artifact. The LG CI diagnostic independently reports both expected local files missing: `app/libs/lib-mpvplayer-release.aar` and `app/libs/lib-decoder-ffmpeg-release.aar`; it also reports missing in-app MPV Java entry sources. This explains the `androidx.media3.mpvplayer` compile failures without guessing.
+3. **The MPV Java layer is not equivalent to native Runtime APK availability.** LG's `RuntimeModule.MPV` validates/loads an external runtime package and its `libplayer.so`, but the Java classes referenced by `MpvPlayerEngine`, `MpvUtil`, `MpvScriptSession` and subtitle loading are compile-time dependencies. Installing a Runtime APK later cannot satisfy javac. LG needs a compile-time Java API artifact/source module plus a separately versioned native Runtime payload.
+4. **The public WebHTV Media fork is not a drop-in replacement for LG's entire private API surface.** Its referenced source commit `wobuhui666/media@342f6590e02ac390e0bd6b4488b8a1bff55747c1` has an MPV player source entry, but the inspected source tree does not contain the majority of LG's imported private contracts (for example `DiscMenuController`, `DecoderMode`, `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `Pcm16MonoConverter`, `AudioClipReader`, `HlsPlaybackTimeline`, `CueIndex`, `TimeshiftTimeline` and `IsoDiscPreparation`). The exact API set must be sourced from matching upstream commits or implemented as LG-owned contracts/adapters; do not assume this fork contains it.
+5. **The missing API families have separate owners and should not be treated as one dependency.** The Exo side imports common/subtitle/audio contracts, Exo ISO navigation and libass controller APIs. The MPV side imports `androidx.media3.mpvplayer.*`, native bridge methods and FFmpeg decoder integration. These need separate build modules and independent tests.
+6. **The JNI bridge route is technically reproducible but not immediately importable.** JetStream's pinned build script compiles only the extended `libplayer.so` JNI bridge against its matching FFmpeg 9 headers/runtime using NDK r29, then verifies both ARM ABIs against the original JNI export set and runtime symbol table. It does not create the missing Java `MpvPlayer` API or solve the Exo ISO/subtitle/PCM API gaps.
+7. **The current CI gate correctly exposes the distinction.** Run #99 completes BuildSrc tests, CatVod cancellation tests, dependency checks and duplicate-class checks, then fails at Java compilation. The exact missing local MPV AAR/source diagnostics appear before javac, so this is a reproducible dependency-input gap, not a transient Gradle cache failure.
+8. **Parser review:** `LiveParser` is still a monolithic parser with separate M3U/TXT/JSON entry points; M3U line parsing mutates `Live` directly and uses interrupt checks. No production parser change was made because fixture tests are not yet present in the inspected test tree.
+9. **Player engine review:** Exo and MPV implementations both consume the same wide `PlayerEngine` interface, while the Exo implementation also uses ISO navigation, PCM capture, libass and custom decoder controls. A narrow LG-owned port/adapters design can reduce compile coupling, but requires preserving all current behaviors with contract tests rather than returning defaults.
+10. **Packaging and TV shell:** The existing app build remains TV/mobile flavor-based and ABI-split for ARM64/ARMv7. Keep this build topology and Leanback UI stable while restoring the engine compile graph.
+
+### Revised order of engineering work
+
+- **P0-A — restore compile-time API provenance:** identify exact source commit and license for each Exo private API family; define an LG-owned API module only for contracts that cannot be recovered from a compatible open source dependency.
+- **P0-B — restore MPV compile-time API:** recover a compatible Java player API source/module and its API tests separately from the native Runtime APK. Do not copy binary AARs without provenance, checksums, ABI inventory and JNI compatibility verification.
+- **P0-C — native MPV Runtime:** pin MPV/FFmpeg/NDK versions, reproduce JNI bridge, verify JNI exports and ELF symbols for both ARM ABIs, then connect the Java API to the external Runtime contract.
+- **P1 — preserve advanced Exo features:** subtitle/PCM/ISO/HLS contracts and behavior tests, not stubs or silent feature removal.
+- **P1 — multi-source quality:** add M3U/JSON fixtures and cancellation race tests before changing parsing/retry logic.
+- **P2 — independent LG UI:** preserve Leanback/mobile shells until the app compiles and playback tests pass.
+
+Research-only addendum: no production code, dependency coordinates, repository configuration, AAR/native payload, signing behavior or APK was changed in this continuation.
