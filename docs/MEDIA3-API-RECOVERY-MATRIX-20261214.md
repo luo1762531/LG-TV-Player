@@ -302,3 +302,45 @@ This is an LG-specific behavior improvement, not the source of the 300 missing-s
 - No candidate AAR or native binary was added to LG. No production playback behavior was replaced.
 - The workflow audit gate remains strict. `fongmi` remains untouched; PR #1 remains Draft/unmerged.
 - Run #108's Android TV APK build job was still running when this checkpoint was prepared; no APK result is claimed here.
+
+
+## 2026-12-14 tenth continuation: renderer package scope and PCM JNI contract traced
+
+### 1. Renderer SDK package is not the missing FFmpeg AAR
+- Inspected the upstream release workflow at commit `2501848ab8581724d886118a79e4ae7a4b4666fd`.
+- Its release notes explicitly describe `mpvlib-fongmi-renderer-sdk-<version>.zip` as containing ARMv7/ARM64 libplacebo and mpv GPU motion-core headers, static libraries and provenance.
+- The same workflow stages a separate `libbluray-bdj-<version>.zip`; neither support package is a standalone FFmpeg decoder AAR.
+- LG's Runtime module currently requires two distinct files: `app/libs/lib-mpvplayer-release.aar` as the MPV runtime input and `app/libs/lib-decoder-ffmpeg-release.aar` as the FFmpeg payload input. The candidate release's single MPV AAR plus renderer SDK ZIP therefore does not satisfy LG's current two-input contract by filename or documented package role.
+- The renderer SDK may still be useful for a future renderer/native rebuild, but it must not be relabeled as the missing FFmpeg AAR.
+
+### 2. Exact PCM bridge behavior is now source-backed
+- Resolved the upstream `mpv-fongmi` branch to commit `70e5f5cf85b4e192d6ba3e0ce32fb84537be8e33` and inspected `MPVLib.kt`, `audio_pcm.cpp`, and `audio_pcm_queue.h`.
+- The Kotlin API declares `supportsAudioPcm(): Boolean`, `setAudioPcmCapture(enabled): Int`, and `readAudioPcm(directByteBuffer, longArray): Int`.
+- `supportsAudioPcm` dynamically resolves `mpv_set_audio_pcm_callback` with `dlsym(RTLD_DEFAULT,...)`; PCM support is optional at runtime. Enabling/disabling is protected by the MPV lifecycle mutex, rejects an uninitialized/shutting-down player, and resets the queue.
+- The callback copies decoded PCM into a bounded native queue rather than blocking the decoder callback. The queue has 32 slots, each up to 64 KiB; callback lock contention and queue overflow drop data and increment a dropped-frame counter. Larger source frames are split into queue chunks.
+- Accepted sample formats and byte widths are U8 (1), S16 (2), S32 (4), F32 (4), S64 (8), and F64 (8). The queue validates channel count 1..64, positive sample rate/sample count, valid timestamp range, and either one interleaved plane or one plane per channel.
+- The 8-element metadata array written by the JNI reader is, in order: start timestamp in microseconds, end timestamp in microseconds, sample rate, channel count, MPV PCM format enum, plane count, sample count in the returned chunk, and queue generation.
+- `readAudioPcm` requires a direct ByteBuffer and a LongArray of exactly eight elements. It returns zero when no chunk is available, a positive byte count when data is copied, or an MPV error for invalid parameters/unsupported lifecycle state. The caller must be prepared for dropped chunks and generation changes; it cannot assume lossless continuous PCM.
+- This is sufficient to design an adapter contract and tests, but not sufficient to claim an LG adapter exists. LG still needs explicit handling for interleaved/planar conversion, PCM format normalization, timestamp discontinuities, generation changes, dropped frames, bounded polling/backpressure and shutdown races.
+
+### 3. Native source/version caveats
+- The inspected FongMi branch's dependency metadata declares FFmpeg `release-9.1-fongmi`, FongMi libplacebo, and an NDK r30 toolchain. This is not proof that the already-published AAR's embedded runtime matches LG's FFmpeg 9.0.1-FongMi host.
+- The public Kotlin API and JNI source provide PCM semantics, but the exact `mpv_audio_pcm_frame` ABI definition and matching MPV source commit still need to be pinned from the release's resolved build inputs before any native integration.
+- No evidence yet establishes safe co-loading of generic `libffmpeg.so` alongside LG's NextLib FFmpeg. The candidate remains a coupled MPV/FFmpeg/JNI stack and must not be partially extracted.
+
+### 4. Updated ten-track decision
+1. Renderer ZIP is categorized as renderer SDK input, not an FFmpeg decoder AAR.
+2. PCM data format, timestamp units, metadata layout, queue bounds and drop behavior are now documented from source.
+3. AAR Java API remains a lower-level JNI API; LG still needs its own adapter.
+4. Generic `libffmpeg.so` co-loading remains unproven; no binary extraction or rename is approved.
+5. ARM64 and x86_64 pass the observed 16-KiB ELF gate; ARM32 and x86 fail because `libc++_shared.so` and `libplayer.so` contain 4-KiB PT_LOAD segments.
+6. C++ runtime identity/digest comparison against LG is still outstanding.
+7. Bitmap subtitle retrieval is not a transcript/live-output subtitle API; keep those blockers separate.
+8. PCM adapter tests should cover all six formats, planar/interleaved layout, queue overflow, callback contention, reset/generation, and teardown.
+9. Media3 common, HLS, ISO, Transformer and Matroska missing API families remain independent compile blockers.
+10. Keep the AAR out of `app/libs` and do not start Runtime repackaging until all native/linker/API gates pass.
+
+### 5. Current CI status at this checkpoint
+- Run #108 (`49300463930`) remains in progress. Its build job has passed the JVM test gates and is still on `Diagnose Media3 compile classpath`; APK compile/upload steps have not started.
+- Run #112 (`49300969932`, head `f131f2d67323852500515ae042312196bb4f4ac8`) remains pending with no jobs yet, queued behind the active workflow.
+- No APK has been produced. No production playback code, dependencies, AARs, native libraries or main branch were changed.
