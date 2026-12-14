@@ -214,3 +214,41 @@ This is an LG-specific behavior improvement, not the source of the 300 missing-s
 - No production Java/Kotlin, Gradle dependency, AAR, native binary, signing, or Runtime-loader change was made in this continuation.
 - `fongmi` remains untouched. PR #1 remains Draft and unmerged. Run #107 produced no APK.
 - Documentation only: this checkpoint records a verified CI state and a stronger reproducible native-build reference; it is not an implementation-complete milestone.
+
+
+## 2026-12-14 eighth continuation: pinned MPV release metadata and audit execution gate
+
+### 1. Exact release metadata verified from GitHub's release API
+- Candidate release: `Riteshp2001/mpvlibAndroid v1.1.11.2`, published 2026-12-14 09:46:32 UTC.
+- The FongMi AAR asset is `mpvlib-fongmi-1.1.11.2.aar`, 209,238,566 bytes, GitHub-reported SHA-256 `ce4b63f08d156d4a1628f06d0b9694b9a20eb809d84a9acd3efb56c37b279a44`. This exactly matches the digest already pinned in LG's audit workflow.
+- The matching FongMi renderer SDK ZIP is 14,090,179 bytes, SHA-256 `f5d1f104cc9ac839324f7b1cacc96c69350aed93521633fdb8442727c726f091`, also matching the workflow pin.
+- The standard non-FongMi AAR is 194,432,357 bytes with a different digest. Do not accidentally substitute it for the FongMi asset.
+- The upstream Gradle metadata declares namespace `is.xyz.mpv`, minSdk 24, compileSdk 36 and Java/Kotlin target 17. This is compatible with LG's minSdk 24 at the declared Android API floor, but does not establish the native ABI/ELF or Java adapter compatibility.
+- The public `library` source tree exposes `is.xyz.mpv.MPVLib`, `MPVNode`, `BaseMPVView`, `FastThumbnails`, and utility classes. It does not expose an app-owned `androidx.media3.mpvplayer.MpvPlayer` source file in that branch tree. The FongMi-specific binary must still be inspected directly by the pinned AAR audit; source-tree absence alone is not conclusive proof about the release binary.
+
+### 2. Native dependency mismatch remains a stop condition
+- The candidate project's README reports FFmpeg n8.1.2, whereas WebHomeTV/LG's intended NextLib FFmpeg line is 9.0.1-FongMi.
+- The FongMi AAR is not accepted as a drop-in solely because its checksum is correct or it includes four ABIs. Its native SONAME/DT_NEEDED graph, 16-KiB PT_LOAD alignment, C++ runtime and exact Java classes must all be inspected.
+- LG's Runtime APK build expects two distinct inputs: `lib-mpvplayer-release.aar` and `lib-decoder-ffmpeg-release.aar`. The release exposes one large MPV AAR plus a separate renderer SDK ZIP; whether that ZIP contains a compatible standalone FFmpeg decoder archive is not established by the release metadata. The audit report must identify the actual archive contents before any file is mapped to LG's runtime inputs.
+
+### 3. CI audit gate was made selectively runnable
+- Updated `.github/workflows/android.yml` so `mpv-aar-audit` runs either on manual dispatch or on a push whose commit message contains `[mpv-audit]`. This avoids downloading roughly 200 MB on every normal development push.
+- The change was committed on `repair/rtmp-classpath-fix` as `8d34a9b9f274aa27a55b2ad638c52a3256d02f6b`.
+- A follow-up query for workflow runs associated with that exact commit returned no run at the time of this checkpoint. Therefore the audit has **not** yet been executed and no AAR compatibility result is claimed. Keep the gate in place and verify an actual Actions run/artifact before using the AAR.
+- The normal workflow's Android compile remains independently blocked by the Run #107 missing-symbol families. Running the AAR audit does not imply the APK will build.
+
+### 4. Ten-track next actions
+1. Obtain a real run/artifact for the marked MPV audit; if GitHub suppresses the API-created push event, use an authorized UI/manual dispatch rather than claiming it ran.
+2. Read the resulting AAR class inventory and verify whether the FongMi variant contains `MpvPlayer`, `MpvPlayerConfig`, option classes and loaders.
+3. Inspect the renderer SDK ZIP for nested AAR/JAR/native payloads and map them to LG's two Runtime inputs only if their contents match.
+4. Compare the actual AAR `MPVLib` method signatures to LG Runtime loader assumptions.
+5. Verify every packaged ABI and the ELF machine/SONAME/DT_NEEDED/16-KiB alignment data.
+6. Confirm FFmpeg ABI isolation against the NextLib 9.0.1-FongMi graph.
+7. Compare JNI load names and host `libc++_shared.so` requirements with LG's compatibility-ID/digest checks.
+8. Continue tracing missing subtitle transcript and PCM capture contracts; the MPV bridge release metadata does not supply proof of these APIs.
+9. Keep the HLS/ISO/Matroska and parser test work independent of the MPV binary decision.
+10. Only attach the audited AARs and start a full APK build after all previous compatibility gates pass.
+
+### 5. Scope and safety
+- The only code/config change in this continuation is the opt-in CI audit condition. No production Java/Kotlin, Gradle dependencies, AAR/native binaries, Runtime payload, signing configuration, or main branch was changed.
+- `fongmi` remains untouched; PR #1 remains Draft/unmerged. No new APK or successful AAR audit is claimed.
