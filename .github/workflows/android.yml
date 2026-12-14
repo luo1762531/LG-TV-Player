@@ -257,10 +257,15 @@ jobs:
           fi
 
       - name: Inspect renderer SDK archive
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
           zip="audit/mpvlib-fongmi-renderer-sdk-1.1.11.2.zip"
+          if [ ! -s "$zip" ]; then
+            echo "Renderer SDK archive unavailable; earlier download step failed." | tee audit/renderer-sdk-review.txt
+            exit 0
+          fi
           unzip -t "$zip" | tail -n 2
           unzip -Z1 "$zip" | sort > audit/renderer-sdk-files.txt
           {
@@ -268,7 +273,28 @@ jobs:
             echo "## Renderer SDK file inventory"
             cat audit/renderer-sdk-files.txt
           } >> audit/REPORT.md
-          grep -Ei 'license|copying|notice|readme|manifest|version|placebo|motion|vulkan' audit/renderer-sdk-files.txt > audit/renderer-sdk-review.txt || true
+          grep -Ei 'license|copying|notice|readme|manifest|version|placebo|motion|vulkan|\.aar$|\.jar$|\.so
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LG-MPV-AAR-Audit
+          path: |
+            audit/REPORT.md
+            audit/java-classes.txt
+            audit/MPVLib.javap.txt
+            audit/native-libraries.txt
+            audit/elf-report.txt
+            audit/renderer-sdk-files.txt
+            audit/renderer-sdk-review.txt
+          if-no-files-found: warn
+          retention-days: 14
+ audit/renderer-sdk-files.txt > audit/renderer-sdk-review.txt || true
+          {
+            echo
+            echo "## Renderer SDK compatibility candidates"
+            cat audit/renderer-sdk-review.txt
+          } >> audit/REPORT.md
 
       - name: Upload audit report
         if: always()
