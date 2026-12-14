@@ -137,7 +137,8 @@ jobs:
           if-no-files-found: error
 
   mpv-aar-audit:
-    if: github.event_name == 'workflow_dispatch'
+    # Run manually, or on an explicitly marked push to avoid downloading the 200 MB AAR on every commit.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[mpv-audit]'))
     name: Audit pinned FongMi MPV AAR
     runs-on: ubuntu-24.04
     timeout-minutes: 20
