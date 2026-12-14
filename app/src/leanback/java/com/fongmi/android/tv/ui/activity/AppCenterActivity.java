@@ -2,6 +2,7 @@ package com.fongmi.android.tv.ui.activity;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.widget.Toast;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewbinding.ViewBinding;
@@ -13,6 +14,7 @@ import com.fongmi.android.tv.ui.adapter.AppCenterAdapter;
 import com.fongmi.android.tv.ui.base.BaseActivity;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Comparator;
 
 public class AppCenterActivity extends BaseActivity implements AppCenterAdapter.Listener {
     private ActivityAppCenterBinding binding;
@@ -46,10 +48,16 @@ public class AppCenterActivity extends BaseActivity implements AppCenterAdapter.
 
     @Override protected void onResume() {
         super.onResume();
+        refreshApps();
+    }
+
+    private void refreshApps() {
         List<AppInfo> visible = new ArrayList<>();
         for (AppInfo app : AppScanner.scan(this, true)) {
             if (!preferences.isHidden(app.getComponentKey())) visible.add(app);
         }
+        visible.sort(Comparator.comparing((AppInfo app) -> !preferences.isFavorite(app.getComponentKey()))
+                .thenComparing(AppInfo::getLabel, String.CASE_INSENSITIVE_ORDER));
         adapter.setItems(visible);
         restoreFocus();
     }
@@ -72,6 +80,13 @@ public class AppCenterActivity extends BaseActivity implements AppCenterAdapter.
 
     @Override public void onAppFocused(AppInfo app) {
         preferences.setLastFocusedComponent(app.getComponentKey());
+    }
+
+    @Override public void onAppLongClicked(AppInfo app) {
+        boolean favorite = !preferences.isFavorite(app.getComponentKey());
+        preferences.setFavorite(app.getComponentKey(), favorite);
+        Toast.makeText(this, favorite ? "Added to favorites" : "Removed from favorites", Toast.LENGTH_SHORT).show();
+        refreshApps();
     }
 
     @Override public void onAppClicked(AppInfo app) {
