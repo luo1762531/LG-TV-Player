@@ -15,12 +15,18 @@ import com.fongmi.android.tv.ui.base.BaseActivity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Comparator;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 public class AppCenterActivity extends BaseActivity implements AppCenterAdapter.Listener {
     private ActivityAppCenterBinding binding;
     private AppCenterAdapter adapter;
     private AppCenterPreferences preferences;
     private int pendingFocusPosition = RecyclerView.NO_POSITION;
+    private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor();
+    private Future<?> scanTask;
+    private int scanGeneration;
 
     @Override protected ViewBinding getBinding() {
         binding = ActivityAppCenterBinding.inflate(getLayoutInflater());
@@ -52,14 +58,29 @@ public class AppCenterActivity extends BaseActivity implements AppCenterAdapter.
     }
 
     private void refreshApps() {
-        List<AppInfo> visible = new ArrayList<>();
-        for (AppInfo app : AppScanner.scan(this, true)) {
-            if (!preferences.isHidden(app.getComponentKey())) visible.add(app);
-        }
-        visible.sort(Comparator.comparing((AppInfo app) -> !preferences.isFavorite(app.getComponentKey()))
-                .thenComparing(AppInfo::getLabel, String.CASE_INSENSITIVE_ORDER));
-        adapter.setItems(visible);
-        restoreFocus();
+        final int generation = ++scanGeneration;
+        if (scanTask != null) scanTask.cancel(true);
+        scanTask = scanExecutor.submit(() -> {
+            List<AppInfo> scanned = AppScanner.scan(getApplicationContext(), true);
+            runOnUiThread(() -> {
+                if (generation != scanGeneration || isFinishing() || isDestroyed()) return;
+                List<AppInfo> visible = new ArrayList<>();
+                for (AppInfo app : scanned) {
+                    if (!preferences.isHidden(app.getComponentKey())) visible.add(app);
+                }
+                visible.sort(Comparator.comparing((AppInfo app) -> !preferences.isFavorite(app.getComponentKey()))
+                        .thenComparing(AppInfo::getLabel, String.CASE_INSENSITIVE_ORDER));
+                adapter.setItems(visible);
+                restoreFocus();
+            });
+        });
+    }
+
+    @Override protected void onDestroy() {
+        scanGeneration++;
+        if (scanTask != null) scanTask.cancel(true);
+        scanExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     private void restoreFocus() {
