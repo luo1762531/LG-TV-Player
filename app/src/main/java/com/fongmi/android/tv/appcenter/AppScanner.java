@@ -50,6 +50,8 @@ public final class AppScanner {
                     || !match.activityInfo.applicationInfo.enabled) continue;
 
             String packageName = match.activityInfo.packageName;
+            // The TV flavor itself is a launcher app; do not list LG inside its own app center.
+            if (context.getPackageName().equals(packageName)) continue;
             String activityName = match.activityInfo.name;
             if (TextUtils.isEmpty(packageName) || TextUtils.isEmpty(activityName)) continue;
 
