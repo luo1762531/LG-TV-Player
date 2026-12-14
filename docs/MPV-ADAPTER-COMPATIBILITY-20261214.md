@@ -46,7 +46,7 @@ LG's `MpvPlayerEngine` calls 44 distinct `MpvPlayer` methods. The WebHomeTV `Mpv
 
 ### 8. MpvPlayerConfig API compatibility
 
-LG's `MpvUtil.buildConfig()` requires builder methods such as `setDataSourceFactory`, `setDefaultFontDirectories`, `addConfigDirectory`, `setSecondarySubtitleAutoSelectionExclusion`, `setSubtitleLayoutDefaults`, `setProxyUrl`, `addTlsCaFileFromAsset`, `addAndroidSubtitleOptions`, `addDiskCacheOptions`, and the FongMi Android/motion defaults. The WebHomeTV `MpvPlayerConfig.Builder` has a different, smaller configuration contract and does not expose those LG calls. Its config class also does not supply LG's `MpvAndroidOptions`, `MpvDecoderMode`, or `MpvSubtitleOptions` companion API as separate source files.
+LG's `MpvUtil.buildConfig()` requires builder methods such as `setDataSourceFactory`, `setDefaultFontDirectories`, `addConfigDirectory`, `setSecondarySubtitleAutoSelectionExclusion`, `setSubtitleLayoutDefaults`, `setProxyUrl`, `addTlsCaFileFromAsset`, `addAndroidSubtitleOptions`, `addDiskCacheOptions`, and the FongMi Android/motion defaults. The WebHomeTV `MpvPlayerConfig.Builder` has a different, smaller configuration contract and does not expose those LG calls. Its factory is `MpvPlayerConfig.builder(Context)`, and its `Builder(Context)` constructor is private; LG currently calls `new MpvPlayerConfig.Builder()`, so the construction API itself is incompatible before any setter is considered. Its config class also does not supply LG's `MpvAndroidOptions`, `MpvDecoderMode`, or `MpvSubtitleOptions` companion API as separate source files.
 
 ### 9. Runtime packaging boundary
 
