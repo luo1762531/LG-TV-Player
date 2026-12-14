@@ -125,6 +125,13 @@ androidComponents.onVariants(androidComponents.selector().withBuildType('release
 AbiApkPackaging.configure(project, SingleArtifact.APK.INSTANCE)
 
 dependencies {
+    // Restore the standard AndroidX Media3 runtime required by the existing player code.
+    // Keep all Media3 artifacts on one version to avoid binary/resource mismatches.
+    implementation "androidx.media3:media3-exoplayer:1.11.1"
+    implementation "androidx.media3:media3-exoplayer-dash:1.11.1"
+    implementation "androidx.media3:media3-exoplayer-hls:1.11.1"
+    implementation "androidx.media3:media3-ui:1.11.1"
+
     implementation fileTree(dir: "libs", include: ["*.aar"])
     implementation project(':catvod')
     implementation libs.appcompat
