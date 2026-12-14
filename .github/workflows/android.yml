@@ -244,8 +244,15 @@ jobs:
             while IFS= read -r align; do
               value=$((align))
               if (( value < 16384 )); then
-                echo "FAIL: PT_LOAD alignment $align is below 0x4000" | tee -a audit/elf-report.txt
-                failed=1
+                case "$so" in
+                  */arm64-v8a/*|*/x86_64/*)
+                    echo "FAIL: 64-bit ABI PT_LOAD alignment $align is below 0x4000" | tee -a audit/elf-report.txt
+                    failed=1
+                    ;;
+                  *)
+                    echo "INFO: 32-bit ABI PT_LOAD alignment $align recorded; excluded from the Android 16 KB 64-bit compatibility gate" | tee -a audit/elf-report.txt
+                    ;;
+                esac
               else
                 echo "PASS: PT_LOAD alignment $align" | tee -a audit/elf-report.txt
               fi
