@@ -167,3 +167,50 @@ The stronger BuildSrc implementation already rejects an empty PT_LOAD list with 
 The only difference among the 17 compared player-related files is `PlayerManager.java`. LG's version adds a guarded MPV-to-Exo fallback for `PlaybackException.ERROR_CODE_DECODING_FAILED` as well as the existing DRM-license fallback. The guard prevents repeated fallback for the same media item and resets for a new item. The upstream version only handles the DRM-license case.
 
 This is an LG-specific behavior improvement, not the source of the 300 missing-symbol diagnostics. Preserve it during dependency recovery and add focused tests for: (a) MPV decoder failure triggers one Exo fallback; (b) Exo initialization/query errors do not trigger that fallback; (c) the same item cannot repeatedly fall back; and (d) a new media item resets the guard.
+
+
+## 2026-12-14 seventh continuation: Run #107 truth, workflow audit gating, and reproducible native build route
+
+### 1. Repository and PR state refreshed
+- Repository default branch is still `fongmi`; its observed tip is `629ab68c2343457d1e323a2e786a9f0767a3b0ca`.
+- PR #1 remains open and Draft, with head `repair/rtmp-classpath-fix` and base `repair/media3-baseline`. The PR head advanced to `f8c42da76b2aad296c9c9994294218a31207c6e2` after Run #107; therefore Run #107 does not validate the current PR head.
+- Run #107 (ID `49297338138`) was triggered by push on `01738cf6a3c9c037b04659d45725a6b0d8f5e0b5`, failed in `:app:assembleLeanbackDebug`, and uploaded no APK. The preceding runs #106 failed and #105/#104 were cancelled.
+
+### 2. Run #107 test gates passed, but the app still does not compile
+- BuildSrc unit tests, Google Maven endpoint check, CatVod playback/parse cancellation tests, MPV integration-input diagnostic, and Media3 compile-classpath diagnostic all passed.
+- The Android TV Debug APK step failed. The optional MPV AAR audit job was **skipped**, because its job condition is `github.event_name == 'workflow_dispatch'` and Run #107 was a push event. Thus the candidate AAR has not been validated by this workflow.
+- The javac log reports 300 diagnostic lines. The distinct missing API families include:
+  - Media3 common/player: `DecoderMode`, `DolbyVisionOutputPolicy`, `DiscMenuController`, `DiscMenuState`, `PlayerTransferState.PlaybackSettings`, `TrackSelectionRestorer`.
+  - Subtitle: `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `SubtitleTrackInfo.LiveOutput`, `DefaultSubtitleContentLoader`, `SubtitleFontFile`, `AndroidFontConfig`, `MatroskaSubtitleFileReader`, `MpvSubtitleContentLoader`.
+  - Playback/source: `HlsPlaybackTimeline`, `IsoDiscPreparation`, `TimeshiftTimeline`, `CueIndex`, `VideoTransform`, `TrackSelectionUtil`.
+  - MPV/FFmpeg: `androidx.media3.mpvplayer.MpvPlayer`, `AudioPassthroughChange`, `FfmpegMotionInterpolationController`.
+  - Transformer/audio: `AudioClipReader`, `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `Pcm16MonoConverter`.
+- This is not a one-module dependency omission. The next compile recovery must map each API to its actual source/artifact owner and binary contract; no empty stubs or version-only changes.
+
+### 3. Workflow audit gating issue
+- `.github/workflows/android.yml` has an `mpv-aar-audit` job guarded by `if: github.event_name == 'workflow_dispatch'`. Normal push runs never execute it, so CI green diagnostics do not prove AAR compatibility.
+- The audit script also requires all four ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) and fails if any is absent. Before relying on that gate, verify the release asset's documented ABI support and decide whether LG's shipping target requires only ARM ABIs or all four. Do not weaken the gate without recording the target ABI policy.
+- There is no discovered GitHub dispatch action available through the connected GitHub tool set in this session. Do not claim the manual audit was run.
+
+### 4. Stronger native build reference: WebHomeTV
+- Current public WebHomeTV build documentation provides a much more reproducible route than the standalone candidate AAR: immutable Media3/NextLib Maven artifacts, a Media3 lock and patch series, a separate MPV native lock, scripts to rebuild FFmpeg/MPV/libplacebo and the MPV JNI bridge, per-ABI packaging, and ELF/SONAME/DT_NEEDED checks.
+- Its documented baseline uses MPV 0.41.0, FFmpeg 9.0.1-FongMi, libplacebo 7.375.0 and separate arm64-v8a/armeabi-v7a builds. It explicitly warns that MPV's renamed FFmpeg shared libraries must not collide with NextLib's FFmpeg libraries, and that ordinary APK builds consume pinned native assets rather than rebuilding them.
+- This is a useful architecture/build-reproducibility reference. It is not a drop-in dependency: its project is GPL-3.0 and its app-owned MPV JNI/Media3 bridge differs from LG's external Runtime loader. Reproduce only independently designed build contracts or port source after file-level license review and API comparison.
+- Reference: https://github.com/webhtv/webhtv and https://github.com/webhtv/webhtv/blob/main/README.md
+
+### 5. Ten-track continuation plan
+1. Freeze the current Run #107 missing-symbol inventory and map each class to module/source owner.
+2. Compare the exact WebHomeTV MPV Java/JNI public API with LG's Runtime loader and adapter expectations.
+3. Audit the Riteshp2001 MPV AAR's checksum, ABI inventory, Java signatures, native SONAME/DT_NEEDED and 16-KB alignment before deciding whether it is useful.
+4. Inspect WebHomeTV native build lock/scripts and record the reproducible FFmpeg/MPV/libplacebo inputs.
+5. Keep NextLib FFmpeg and MPV FFmpeg isolated; verify both ABI payloads independently.
+6. Trace subtitle content/transcript/font/bitmap contracts and preserve LG's translation behavior.
+7. Trace PCM capture and AudioClipReader call sites; design an LG-owned adapter only if semantics can be preserved.
+8. Trace HLS time-shift, ISO navigation, Matroska cue index and disc menu contracts independently of the standard Media3 artifacts.
+9. Add M3U/JSON fixture tests and playback fallback state tests without changing parser behavior absent a failing test.
+10. Re-run Leanback and Mobile builds only after dependency/API closure; inspect APK contents and device playback before claiming success.
+
+### 6. Safety decision
+- No production Java/Kotlin, Gradle dependency, AAR, native binary, signing, or Runtime-loader change was made in this continuation.
+- `fongmi` remains untouched. PR #1 remains Draft and unmerged. Run #107 produced no APK.
+- Documentation only: this checkpoint records a verified CI state and a stronger reproducible native-build reference; it is not an implementation-complete milestone.
