@@ -421,3 +421,27 @@ This is an LG-specific behavior improvement, not the source of the 300 missing-s
 - Recommended recovery order: establish a compiling ExoPlayer baseline using real implementations for shared common/player/subtitle contracts; isolate MPV-only features behind capability interfaces; then build an LG-owned MPV adapter from the audited MPVLib API only after native linker/runtime compatibility is proven.
 ### CI unit-test summary
 - CI XML contains 39 test cases across four suites; all pass with zero failures, errors or skipped tests.
+
+
+## 2026-12-14 seventeenth continuation: verified the actual pinned Maven classpath and extension ownership
+### Ten checks completed
+1. Re-read PR #1 and the repair branch head: PR remains open/Draft, base `repair/media3-baseline`, head `repair/rtmp-classpath-fix`; `fongmi` remains untouched.
+2. Re-read Run #113 job logs and confirmed the build failed at `compileLeanbackDebugJavaWithJavac`, not during dependency resolution.
+3. Confirmed the build's dependencyInsight output selected `androidx.media3:media3-common:1.11.0-alpha01-fongmi` and the related FongMi-pinned Media3 modules in `leanbackDebugCompileClasspath`.
+4. Inspected the exact immutable WebHomeTV Maven repository commit already configured in LG's `settings.gradle`: `webhtv/webhtv@0eedf2f806dd569c95c82269945bb8ce30a5d495/third_party/maven`.
+5. Counted 17 published Media3 artifacts in that repository: common, container, database, datasource, datasource-okhttp, datasource-rtmp, decoder, effect, exoplayer, exoplayer-dash, exoplayer-hls, exoplayer-rtsp, exoplayer-smoothstreaming, extractor, session, ui, and ui-danmaku. Each has the pinned `1.11.0-alpha01-fongmi` AAR and sources-JAR entry.
+6. Verified the repository does not publish `media3-mpvplayer`, `media3-exoplayer-iso`, or any separate MPV/ISO adapter module. The WebHomeTV MPV implementation is app source under `app/src/main/java/androidx/media3/mpvplayer`, not an AAR in its Maven repository.
+7. Verified the FongMi `media3-transformer` and `media3-muxer` artifacts are deliberately resolved as ordinary `1.11.0-alpha01` published artifacts, not the FongMi-pinned versions. The FongMi Maven repository does not contain a transformer artifact with the custom `AudioClipReader` API.
+8. Queried the public `FongMi/media` source tree for 12 missing symbols (`AudioClipReader`, `MatroskaSubtitleFileReader`, `CueIndex`, `SubtitleContent`, `SubtitleOffsets`, `DecoderMode`, `IsoDiscPreparation`, `HlsPlaybackTimeline`, `DiscMenuController`, `AudioPcmSource`, `BufferedPlaybackPcmCapture`, `CapturingAudioProcessor`); no exact source matches were found.
+9. Confirmed LG has no app-owned `app/src/main/java/androidx/media3/` compatibility package today. WebHomeTV's `androidx.media3.mpvplayer` app sources do not supply the missing `androidx.media3.common`, `common.text`, `common.audio`, `exoplayer.iso`, or `transformer.AudioClipReader` families.
+10. Rechecked alternative compatibility references: NewTV2 is GPL-3.0 and its `SubtitleContent` explicitly downgrades transcript playback to UNSUPPORTED; do not copy/adopt it. AsukaPlayer is Apache-2.0 and has a tested stable-ID track-restore controller pattern; it is an architectural reference only, not a drop-in Media3 class.
+### Root-cause correction
+- The prior description "missing/mismatched compile-time dependency bundle" needs precision: **the standard/published Media3 dependency bundle is present and resolved**. The missing pieces are app/player-specific extensions not included in the 17-artifact public Media3 Maven set, plus absent MPV/ISO adapter modules.
+- Run #113's dependency tree proves FongMi-pinned common/exoplayer/etc. are on the compile classpath. Its AAR inventory scan found normal Muxer classes but did not find the required custom symbols. Javac then fails on those imports.
+- Do not keep changing Maven URLs or blindly add stock Media3 versions. That would not provide the missing APIs and risks binary/API skew.
+### Recovery order refined
+1. Split missing imports into (a) custom Media3 extension APIs, (b) app-specific MPV adapter APIs, and (c) optional advanced features (ISO, timeshift, motion interpolation, audio clip reader).
+2. Recover the exact source/contract and license provenance for each family before implementing.
+3. Implement small app-owned adapters/value types first only where semantics are fully understood and testable; do not place LG-owned code in `androidx.*` packages.
+4. Keep MPV and advanced optional features behind capability interfaces so a verified ExoPlayer baseline can be built without pretending those features work.
+5. Do not mark the APK ready until the Leanback build succeeds and the resulting APK is audited.
