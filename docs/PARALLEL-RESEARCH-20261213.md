@@ -1142,3 +1142,48 @@ This section was checked against the current branch ref after the previous check
 - This follow-up is still a source/dependency audit and documentation checkpoint. No production source, dependency version, native binary, or runtime package was changed.
 - The upstream lock files are used as reproducibility references, not as permission to copy closed implementation code or ship their binary artifacts without license and provenance review.
 - PR #1 currently targets the research base `repair/media3-baseline`, remains Draft and unmerged. The `fongmi` baseline remains untouched.
+
+## 2026-12-14 continuation: independent player contract, AVBox, and TV shell audit
+
+### Exact CI state — Run #99
+- Re-fetched Android APK workflow run 49197995561 and job 151348625961. The run tested commit b7517b57f96592fb768e41ce7685b0d3e4166c0e on repair/rtmp-classpath-fix and completed failure at 2026-12-14 02:30:03 UTC.
+- BuildSrc, cancellation-gate tests, MPV input diagnostics, Media3 classpath checks and duplicate-class checks passed before :app:compileLeanbackDebugJavaWithJavac failed.
+- The current log still reports absent FongMi/LG contracts: DecoderMode, DolbyVisionOutputPolicy, DiscMenuController/State, PlaybackSettings, SubtitleContent/Offsets/SelectionState, TrackSelectionRestorer/Util, HlsPlaybackTimeline, IsoDiscPreparation, SubtitleTrackInfo.LiveOutput, MpvPlayer, FFmpeg decoder package, AudioClipReader, TimeshiftTimeline, and timestamped PCM capture types including AudioPcmSource, PlaybackPcmCapture, TimedPcmBuffer and Pcm16MonoConverter.
+- APK upload did not run and no artifacts were created. PR #1 is open, targets repair/media3-baseline, and remains unmerged. The fongmi branch head remains 629ab68c2343457d1e323a2e786a9f0767a3b0ca; no changes were made to it.
+
+### 1. Independent player architecture: OwnTV_Core
+- Located the separate public repository ahXN00/OwnTV_Core, GPL-3.0, last pushed 2026-12-13. It contains a real PlaybackEngine interface and separate MPV / ExoPlayer implementations; this is a stronger source-level reference than relying on OwnTV's app README alone.
+- Its interface publishes playback state as Kotlin StateFlow, includes structured failure information, buffering/stall state, stream metadata, audio/subtitle/video track selection, quality, audio delay, seek and VOD controls. VOD-only operations have explicit no-op defaults for a live engine. PlaybackEngines centralizes app lifecycle, memory-pressure handling and TV background/foreground behavior across player instances.
+- Useful LG pattern: define a narrow LG-owned engine-neutral contract and keep MPV/Exo-specific implementation behind adapters. OwnTV's interface is substantially different from LG's existing Java PlayerEngine and FongMi-specific Media3 contract; it does not supply missing LG APIs or MPV native AARs. Treat it as design reference, not a drop-in dependency.
+- OwnTV_Core is GPL-3.0. No code was copied. Any later port requires a deliberate license decision and line-by-line provenance review.
+- Reference: https://github.com/ahXN00/OwnTV_Core/blob/main/player-core/src/main/java/tv/own/owntv/player/PlaybackEngine.kt
+
+### 2. AVBox: source and license confirmation
+- Re-fetched AVBox README, root LICENSE and app/build.gradle.kts. README explicitly identifies AGPL-3.0 and the upstream TVBoxOS relationship. The app build has shared modules, QuickJS, Pyramid, Compose/Material 3, Media3 ExoPlayer/HLS/RTSP, RTMP, FFmpeg decoder and JNI libraries.
+- AVBox is useful for parser/runtime module boundaries, Compose UI, URL resolver/retry state machine, local source management and test organization. It is not a permissive-licensed component to transplant into LG: the project is AGPL-3.0 and its upstream attribution/license obligations must be respected.
+- Keep AVBox as behavior/architecture reference only unless a project-level license review explicitly approves compatible reuse. No AVBox code or binaries were copied.
+- Reference: https://github.com/XiaochangXu/AVBox
+
+### 3. Multi-source compatibility: independent engine comparison
+- OwnTV documents M3U, Xtream and Stalker/Ministra sources, line-streamed M3U parsing and streaming JSON parsing; its engine layer chooses MPV for compatibility and Media3/ExoPlayer for fast-start Live TV, with per-content/per-channel preference and fallback.
+- LG should keep source parsing independent from playback-engine selection: resolve source metadata and candidate URLs first, then pass a typed play request into the existing LG engine boundary.
+- LG already has CatVod and source/extractor infrastructure. Do not replace it with an OwnTV-style IPTV-only parser; add M3U/Xtream/Stalker as optional source adapters only after mapping them to LG's existing channel/VOD models and cancellation generation.
+- Reference: https://github.com/ahXN00/OwnTV
+
+### 4. TV shell and the exact 流浪壳子 lead
+- Search results identify the product called 流浪壳 as TvMovies, distributed as arm32/arm64 Leanback APKs through third-party download indexes. The surfaced pages describe a TV-first large-screen shell and preconfigured TMDB artwork, but no matching public GitHub source repository or verifiable source license was located in this pass.
+- TvMovies/流浪壳 is therefore a visual/interaction reference only. Do not decompile, copy, or use its APK as source code. A user-provided screenshot can guide an independently designed LG layout.
+- AVBox is the better source-auditable reference for multi-platform UI and source configuration; Lounge remains the stronger MIT-licensed TV shell architecture reference. LTvLauncher is GPL-3.0 and Flutter/Dart, so its D-pad behavior may be studied but not directly transplanted without license review.
+- A separate directory listing mentions CatTV as an AVBox-derived TV shell; because it is a derivative, it requires AVBox/AGPL provenance review and is not a clean independent source candidate.
+- References: https://github.com/Gingerbreadfork/lounge ; https://github.com/leanbitlab-org/LtvLauncher ; https://github.com/XiaochangXu/AVBox
+
+### 5. LG implementation boundary and next concrete slice
+- The strongest transferable design is a small LG-owned engine facade with explicit capabilities, typed playback failures and state streams; do not adopt OwnTV's full Kotlin interface or rewrite the current Java player manager in one pass.
+- First build a symbol ownership matrix from Run #99: (a) ordinary public Media3 classes, (b) FongMi-private Media3 extensions, (c) app-owned subtitle/PCM/HLS/ISO contracts, and (d) MPV Java/JNI/native bridge. Map every call site and expected behavior before creating adapters.
+- Prioritize an independently testable ExoPlayer/Media3 path for common formats while keeping unavailable features explicitly gated; preserve transcript/bitmap subtitles, PCM timestamps, disc navigation, ISO/HLS timeline semantics and runtime compatibility checks. No silent no-op stubs.
+- Multi-source work should add adapter tests and cancellation/race coverage around existing Source / ParseJob boundaries, not a second retry/resolver layer.
+- UI work should remain an LG-owned Compose/Leanback direction; use Lounge for layout architecture and TvMovies screenshots only as visual inspiration. Do not pull AGPL/GPL implementation code into the existing repository without an explicit licensing decision.
+
+### Change boundary for this continuation
+- This update is a documentation-only research checkpoint on repair/rtmp-classpath-fix. No production Java/Kotlin, Gradle dependency, runtime AAR, JNI, FFmpeg payload, or APK was changed or produced.
+- PR #1 remains open/unmerged and must not be merged until the app compiles and the real native/runtime and both device variants are verified. The fongmi branch remains untouched.
