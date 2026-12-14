@@ -1,9 +1,11 @@
 pluginManagement {
     repositories {
-        gradlePluginPortal()
-        maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
-        mavenCentral()
+        // Resolve Android Gradle Plugin directly from Google's canonical Maven repository.
         google()
+        // Mirror Maven Central to reduce transient HTTP 429 responses in CI.
+        maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }
+        gradlePluginPortal()
+        mavenCentral()
     }
 }
 
