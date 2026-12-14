@@ -142,6 +142,16 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <receiver
+            android:name=".appcenter.AppCatalogReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
         <meta-data android:name="com.fongmi.runtime.catalog" android:value="${runtimeCatalog}" />
 
         <service
