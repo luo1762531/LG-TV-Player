@@ -61,15 +61,14 @@ public class AppCenterActivity extends BaseActivity implements AppCenterAdapter.
 
     @Override public void onAppClicked(AppInfo app) {
         preferences.setLastFocusedComponent(app.getComponentKey());
-        Intent launch = getPackageManager().getLeanbackLaunchIntentForPackage(app.getPackageName());
-        if (launch == null) {
-            launch = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
-            launch.setComponent(app.getComponentName());
-        }
+        Intent launch = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+                .setComponent(app.getComponentName());
         try {
             startActivity(launch);
         } catch (Exception ignored) {
-            try { startActivity(new Intent(Intent.ACTION_MAIN).setComponent(app.getComponentName())); }
+            // Some vendor launchers omit the category on their exported activity.
+            try { startActivity(new Intent().setComponent(app.getComponentName())); }
             catch (Exception ignoredAgain) { }
         }
     }
