@@ -385,3 +385,12 @@ This is an LG-specific behavior improvement, not the source of the 300 missing-s
 ### Run queue
 - Run #113 (`49301536405`) is queued with the corrected 64-bit-only 16-KiB gate; it has not yet started.
 - PR #1 remains open and Draft; no main-branch changes and no production dependency or source edits were made in this checkpoint.
+
+
+## 2026-12-14 fourteenth continuation: renderer SDK ZIP audited and corrected 16-KiB gate passes
+- Run #113 (`49301536405`) completed the MPV AAR audit job successfully after the 64-bit-only PT_LOAD rule was applied. The job passed asset checksum, AAR archive/ABI inventory, Java API inspection, ELF inspection and renderer SDK ZIP inspection; the artifact is `LG-MPV-AAR-Audit` (artifact ID `16759088375`).
+- The renderer SDK ZIP inventory is now conclusive: it contains only ARM64 and ARM32 headers, `libplacebo.a`, `libshaderc.a`, `libmpv-motion.a`, hash manifests, provenance metadata and two license files. It contains zero `.aar`, `.jar` or `.so` files, and has no x86/x86_64 payload. It is a native static-link development kit, not a decoder or runtime package.
+- Useful future scope: this SDK can be considered if LG later builds its own renderer/motion native layer for ARM devices and first verifies its license/provenance/build compatibility. It cannot solve current Media3 Java compile errors or supply the missing FFmpeg JNI bridge.
+- The corrected 16-KiB gate now passes the audited 64-bit ABI libraries: all four shared objects in `arm64-v8a` and `x86_64` have PT_LOAD alignment `0x4000`. The audit still records 4-KiB alignment in selected 32-bit libraries as informational; this does not imply 32-bit support on 16-KiB devices.
+- Run #113's Android TV build job is still progressing through the test and dependency-diagnostic stages; its latest state is `Diagnose Media3 compile classpath`. It has not yet reached APK compilation, so the successful AAR audit must not be reported as a successful APK build.
+- Run #108's actual APK compile failed with 100 javac errors and no APK artifact; see the preceding checkpoint for the grouped missing API inventory.
