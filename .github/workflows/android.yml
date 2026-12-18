@@ -139,6 +139,7 @@ jobs:
           exit "$build_status"
 
       - name: Build Android Mobile Debug APK
+        if: always()
         shell: bash
         run: |
           set -o pipefail
