@@ -138,12 +138,25 @@ jobs:
           set -e
           exit "$build_status"
 
+      - name: Build Android Mobile Debug APK
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build/ci
+          set +e
+          ./gradlew :app:assembleMobileDebug --no-daemon --stacktrace --console=plain 2>&1 | tee build/ci/mobile-debug-build.log
+          build_status=${PIPESTATUS[0]}
+          set -e
+          exit "$build_status"
+
       - name: Archive Android compile diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: LG-TV-Player-Compile-Diagnostics
-          path: build/ci/leanback-debug-build.log
+          path: |
+            build/ci/leanback-debug-build.log
+            build/ci/mobile-debug-build.log
           if-no-files-found: warn
           retention-days: 14
 
