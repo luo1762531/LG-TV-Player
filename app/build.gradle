@@ -132,6 +132,14 @@ dependencies {
     implementation libs.concurrent.futures
     implementation libs.lifecycle.service
     implementation libs.media
+    // Official Media3 modules used by the app's standard playback and media pipelines.
+    implementation libs.media3.common
+    implementation libs.media3.datasource
+    implementation libs.media3.exoplayer
+    implementation libs.media3.exoplayer.hls
+    implementation libs.media3.extractor
+    implementation libs.media3.muxer
+    implementation libs.media3.transformer
     // PlayerView and its XML resources (resize_mode, use_artwork, controller attributes).
     implementation libs.media3.ui
     implementation libs.palette
