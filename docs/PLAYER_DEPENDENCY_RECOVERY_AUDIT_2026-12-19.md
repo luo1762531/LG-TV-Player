@@ -145,3 +145,24 @@ Do not perform a mechanical package rename for these models in the current patch
 - Candidate B: evaluate the WebHTV `MpvPlayer` source as a separate GPL-3.0 integration candidate. First map every app-owned dependency and compare the exposed public methods against LG's current factory, engine and MPV script call sites. Do not wire it into the production branch yet.
 - Candidate C: continue the LG-owned contract route for decoder and subtitle value models; keep MPV-specific capabilities behind an optional engine adapter. Do not add placeholder implementations for missing MPV APIs.
 - Current recommendation: Candidate C remains the safe immediate architecture; Candidate B is the first credible public source lead for the MPV bridge, pending license decision and dependency/API compatibility audit. Candidate A is a later Exo dependency reproducibility task.
+
+
+## Exact LG-to-WebHTV MPV/API and dependency alignment (2026-12-19, follow-up)
+
+### Ten-point verification
+1. Re-read LG `PlayerEngineFactory.java`: it has compile-time imports of `androidx.media3.exoplayer.hls.CmgConfiguration` and `androidx.media3.mpvplayer.MpvPlayer`; its DRM routing calls `MpvPlayer.supportsDrm(...)`.
+2. Re-read LG `MpvPlayerEngine.java`: it requires `MpvPlayer`, `MpvPlayerConfig`, `MpvDecoderMode`, `MpvEdl`, `VideoOutputOption`, `getPlaybackPcmCapture`, motion interpolation, Dolby Vision policy and audio passthrough APIs.
+3. Re-read LG `MpvScriptSession.java`: it requires `setLogListener(...)` and `setStartupScripts(...)` callback APIs, plus application script lifecycle behavior.
+4. Re-read LG `PlayerEngine.java`: its shared contract imports private/custom Media3 models for disc menus, subtitle content, offsets, selection state, track info and live output.
+5. Compared WebHTV's public `MpvPlayer.java` at `0eedf2f806dd569c95c82269945bb8ce30a5d495`: the class is a large integrated application player, not a standalone drop-in library.
+6. Exact API check: the inspected WebHTV class does not expose the LG-required names `supportsDrm`, `setLogListener` or `setStartupScripts`; those missing calls are not solved by merely copying the class.
+7. Dependency alignment check: LG currently pins official Media3 `1.11.1`, while WebHTV's documented fork is `1.11.0-alpha01-fongmi`. These are not interchangeable coordinates/API baselines; a mixed graph risks duplicate classes, binary incompatibility and unresolved custom symbols.
+8. Native check: WebHTV's documented MPV and FFmpeg native assets are built as a matched set per ABI, with a separate JNI bridge. No native `.so` or AAR was imported into LG.
+9. Feature-preservation check: MPV source integration alone does not supply LG's Exo-side PCM, HLS/CMG, subtitle and ISO custom APIs; those need independent source/API mapping.
+10. Change-safety check: no player source or dependency version was changed in this follow-up. The evidence is recorded before any integration decision.
+
+### Build graph decision
+- Do not keep adding official Media3 1.11.1 modules as a presumed solution to private FongMi symbols. They supply the public API but not the custom extension classes.
+- Before changing the graph, create a reproducible dependency lock and choose exactly one coherent Media3 family: either official Media3 plus LG-owned adapters/implementations for every required extension, or a legally acceptable and verified FongMi-derived fork build whose exact artifacts contain the required classes. Never mix the two families without an explicit compatibility proof.
+- The WebHTV README documents a complete lock-based build approach, including local Maven artifacts, MPV/FFmpeg native locks, per-ABI builds and ELF validation. It is a valuable reproducibility reference; it is not permission to import its GPL-3.0 code or binaries wholesale.
+- Immediate next implementation unit should be an isolated LG-owned capability boundary: remove MPV-only checks from shared factory routing behind an optional capability interface, while preserving real MPV engine construction only when a verified implementation is present. Do not claim MPV available based solely on a library-presence flag.
