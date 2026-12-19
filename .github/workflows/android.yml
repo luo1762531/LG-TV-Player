@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - fongmi
+      - 'repair/**'
 
 permissions:
   contents: read
@@ -30,6 +31,9 @@ jobs:
 
       - name: Make Gradle executable
         run: chmod +x gradlew
+
+      - name: Test player contracts
+        run: ./gradlew :app:testLeanbackDebugUnitTest --no-daemon --stacktrace
 
       - name: Build Android TV Debug APK
         run: ./gradlew :app:assembleLeanbackDebug --no-daemon --stacktrace
