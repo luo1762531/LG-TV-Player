@@ -32,11 +32,27 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x gradlew
 
-      - name: Test player contracts
-        run: ./gradlew :app:testLeanbackDebugUnitTest --no-daemon --stacktrace
+      - name: Test player contracts (retry transient repository errors)
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew :app:testLeanbackDebugUnitTest --no-daemon --stacktrace && exit 0
+            status=$?
+            if [ "$attempt" -eq 3 ]; then exit "$status"; fi
+            echo "Gradle test attempt $attempt failed; retrying after backoff."
+            sleep $((attempt * 25))
+          done
 
-      - name: Build Android TV Debug APK
-        run: ./gradlew :app:assembleLeanbackDebug --no-daemon --stacktrace
+      - name: Build Android TV Debug APK (retry transient repository errors)
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew :app:assembleLeanbackDebug --no-daemon --stacktrace && exit 0
+            status=$?
+            if [ "$attempt" -eq 3 ]; then exit "$status"; fi
+            echo "Gradle APK build attempt $attempt failed; retrying after backoff."
+            sleep $((attempt * 25))
+          done
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
