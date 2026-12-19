@@ -14,7 +14,7 @@ This document records a source-backed recovery path for the missing Media3 class
 6. WebHTV separately builds/publishes NextLib FFmpeg extensions. This is distinct from the Media3 source build and verifies the produced AAR contains native libraries for both ARM ABIs.
 7. WebHTV's repository-level LICENSE file is GPL-3.0. Do not copy its application code, build script, patches, or bundled binaries into LG without a file-by-file license/provenance review. A dependency's upstream license does not automatically settle the license of downstream modifications or packaging.
 8. Official Android documentation confirms that stock Media3 artifacts are published through Google Maven and require the Google Maven repository. These artifacts are useful as a baseline/reference, not as a substitute for the custom fork.
-9. The current LG source tree has not yet been matched to a precise FongMi/media commit. The exact upstream dependency revision and required patch set must be established before pinning an artifact version.
+9. A prior LG audit on PR #1 already matched the WebHTV fork to Media3 source commit `e3e922d5c01bc0b564849940fe589daf37360d15` (`1.11.0-alpha01-fongmi`) and checked the relevant source/AAR inventory. That audit found the required FongMi app/private contracts absent from the public Media3 fork and its Maven artifacts. The current `fongmi` branch does not contain the PR #1 dependency wiring, while the PR #1 repair branch's remote Maven setup still cannot supply the missing private API layer.
 10. CI must validate in stages: dependency resolution; main Java compilation; contract unit tests; TV APK assembly; mobile APK assembly; artifact inspection. A successful dependency download is not a successful APK build.
 
 ## Audited references
@@ -27,15 +27,26 @@ This document records a source-backed recovery path for the missing Media3 class
 
 ## Next engineering gates
 
-1. Identify the exact FongMi/media commit whose public APIs match LG's current source imports.
-2. Produce a symbol-to-module inventory from all `androidx.media3.*` imports and compare it with the pinned source tree.
-3. Audit source and binary licenses before reusing any patches, generated AARs, or scripts.
-4. Prefer a clean LG-owned fork/patch set and reproducible local Maven publication over downloading opaque AARs.
-5. Add only verified dependency coordinates and then run compile/test/assemble in CI.
-6. Keep MPV, FFmpeg, ISO/DVD/BD, subtitle transcript, and PCM capabilities explicitly optional until their implementations and native assets are verified.
+1. Build a complete symbol-to-source inventory for the private APIs still missing after the pinned public Media3 artifact set is resolved: player contracts, subtitle transcript/track info, PCM capture, HLS timeline, ISO navigation, AudioClipReader, and MPV bridge.
+2. For each symbol, decide whether its exact implementation can be recovered from a license-compatible source or must become an LG-owned implementation.
+3. Keep the LG MPV Runtime APK boundary and its compatibility-ID / native ABI checks separate from Media3 Maven dependencies.
+4. Audit source and binary licenses before reusing any patches, generated AARs, scripts, or bridge implementations.
+5. Add only verified dependency coordinates and run compile/test/assemble in CI; do not add stock dependencies again as a purported complete fix.
+6. Keep ISO/DVD/BD, subtitle transcript, and PCM capabilities explicitly gated until their real implementations and native assets are verified.
 
 ## Status
 
 - No dependency migration is claimed by this audit.
 - No APK is claimed as generated.
 - Main branch `fongmi` remains out of scope and must not be modified by this work.
+
+
+## Cross-check against the existing LG dependency audit
+
+The earlier LG audit in PR #1 already established several important points, so this pass does not treat the WebHTV Maven repository as a new complete solution:
+
+- PR #1's audit pins the WebHTV Media3 source fork at `e3e922d5c01bc0b564849940fe589daf37360d15` and reports that the generated AAR class inventory does not contain the private FongMi player contracts required by current LG sources.
+- The prior inventory specifically includes missing `SubtitleContent`, `SubtitleOffsets`, `SubtitleSelectionState`, `SubtitleTrackInfo`, `AudioPcmSource`, `PlaybackPcmCapture`, `TimedPcmBuffer`, `HlsPlaybackTimeline`, `IsoDiscPreparation`, `AudioClipReader`, and `MpvPlayer` families.
+- The prior audit also records that the current upstream FongMi app imports those types while the public Media3 fork does not define them. This is a separate app/runtime API boundary, not a simple missing Maven coordinate.
+- Therefore the immediate next task is not to copy the WebHTV Maven repository or repeat its build. It is to map each missing contract to a real implementation/provenance and preserve LG's external MPV Runtime design.
+- PR #1 remains Draft and is a separate repair line. This audit branch is based on the decoder-contract repair line; do not merge the two lines automatically.
