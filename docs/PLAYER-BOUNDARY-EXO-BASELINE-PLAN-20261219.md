@@ -80,3 +80,31 @@ This pass inspected both TV and mobile playback activities, the engine chooser, 
 
 The safest next production slice is a small adapter used only inside `PlayerManager` for the already-portable operations (engine type, player, audio channel count, start/stop/release, and error mapping). Preserve existing public methods and custom types as compatibility shims. Before editing, finish a repository-wide call-site inventory for direct engine access and for `PlayerManager` methods that return Exo/MPV/fork-specific types. This pass did not change production code because the remaining cross-source-set inventory is incomplete.
 
+
+
+## Follow-up UI and feature-coupling audit — 2026-12-19 (pass 2)
+
+This pass inspected the settings panels and dialogs for both Leanback and Mobile, plus the MPV configuration dialogs. It also enumerated app Java source/test files on the research branch.
+
+### Ten additional verified findings
+
+1. **Audio settings contain a direct MPV type dependency.** `AudioSettingPanel` imports `MpvPlayer.AudioPassthroughChange`, calls manager pass-through methods, and branches on an ExoPlayer event source. This panel needs an audio-output capability interface; a common playback interface alone will not make the source compile against standard Media3.
+2. **Video settings contain the strongest cross-engine UI coupling.** `VideoSettingPanel` imports MPV's `VideoOutputOption` and `MpvPlayer`, consumes the Exo motion controller, and directly checks MPV output/motion state. Separate video-processing and MPV-output capabilities are needed.
+3. **Motion controls mix two different backends.** `MotionSettingPanel` stores both `MpvPlayer` and `FfmpegMotionInterpolationController` and branches based on the active implementation. Replace those concrete fields with a capability contract that reports support/state and exposes neutral operations.
+4. **Decoder settings are not engine-neutral.** `DecoderSettingPanel` imports fork-only `DecoderMode` and offers AUTO/HARDWARE/SOFTWARE/FFMPEG choices. The UI should render an app-owned decoder-mode model populated by the active engine capability.
+5. **Subtitle offset controls directly depend on fork types.** `SubtitleOffsetPanel` imports `SubtitleOffsets` and `SubtitleSelectionState`-based state, then performs per-track offset operations. This is an advanced subtitle capability, not a baseline requirement.
+6. **Subtitle settings use a common manager but advanced state.** `SubtitleSettingPanel` reads secondary subtitle selection and subtitle selection state. Basic external subtitle selection can remain baseline; secondary-track controls should be optional.
+7. **Track dialog combines basic selection with translation orchestration.** `TrackDialog` reads fork subtitle selection state, while `TrackTranslationDialog` depends on the manager's translation scope/track/target records and many translation methods. Keep basic audio/video/text track selection independent from the translation subsystem.
+8. **MPV settings are duplicated across TV and mobile source sets.** Both Leanback `SettingPlayerActivity` and Mobile `SettingPlayerFragment` call `MpvUtil.checkInstalled()` and open an MPV config dialog. The output settings screens also expose MPV GPU/Vulkan options in both source sets. Optional MPV support requires a consistent capability/availability gate in both.
+9. **MPV configuration editor is isolated from playback UI.** The TV and mobile `MpvConfDialog` variants operate on `MpvConfigFile`; they can be hidden or disabled when MPV is unavailable without changing ordinary playback controls.
+10. **Existing unit-test coverage does not exercise the app player boundary.** The tree contains three tests, all under `catvod/src/test` for cancellation/parse/playback-generation utilities; no app-level PlayerEngine, PlayerManager, Exo baseline, or MPV capability tests were found. Add tests for the app-owned capability model before migrating UI consumers.
+
+### Updated boundary map
+
+- **Baseline playback:** standard Media3 Player access, play/pause/stop/seek, basic tracks, metadata, ordinary text subtitles.
+- **Optional decoder/video output:** decoder modes, MPV pass-through, Dolby Vision output policy, GPU/Vulkan, motion interpolation, Exo-specific event sources.
+- **Optional advanced subtitles:** offsets, secondary tracks, subtitle content/transcripts, OCR/translation, PCM/audio translation.
+- **Optional disc/navigation:** disc menu and ISO-specific navigation.
+- **Optional MPV integration:** scripts, MPV config editor, runtime loading and MPV-only output controls.
+
+No production source was modified in this pass. The dependency surface is broader than the original common-interface proposal; implementing a new interface now without first extracting these UI capabilities would only move compile errors from the engine to the panels.
