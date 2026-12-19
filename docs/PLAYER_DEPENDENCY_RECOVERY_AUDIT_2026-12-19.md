@@ -75,3 +75,14 @@ The latest source review confirms that the three subtitle models cannot be migra
 
 ### Decision
 Do not perform a mechanical package rename for these models in the current patch. First define LG-owned immutable contract types and conversion adapters, then migrate the engine interface and each consumer in a separately testable change. Keep the existing Media3 bridge in place until the adapters compile against the exact pinned fork. This avoids a partially migrated state that cannot compile or silently drops subtitle behavior.
+
+
+## CI Run #139 resource-linking diagnosis and staged fix
+
+- Run #139 (`50480947806`) completed with failure. The configured `:app:testLeanbackDebugUnitTest` task did not reach the test execution phase: Android resource linking failed first.
+- The concrete missing resources were `drawable/media3_icon_heart_filled`, `drawable/exo_ic_play_circle_filled`, and PlayerView attributes `resize_mode`, `use_artwork`, `use_controller`, and `keep_content_on_player_reset`.
+- Repository inventory shows `app/libs` contains only `hook-release.aar` and `tvbus-release.aar`; the version catalog declares legacy `androidx.media:media:1.8.0` but no Media3 UI artifact.
+- The app uses `androidx.media3.ui.PlayerView` and PlayerView XML style attributes. Android's official Media3 Views UI guide explicitly instructs adding `androidx.media3:media3-ui`; the documented current stable version is 1.11.1.
+- A staged experiment on this repair branch adds the version-catalog alias `media3-ui` at 1.11.1 and includes it in the app dependencies. This is intended to supply PlayerView classes/resources and advance the build to the next independently visible blocker.
+- This is not a claim that stock Media3 1.11.1 supplies the custom FongMi contracts. If the next build exposes API incompatibility or duplicate classes with a future pinned FongMi fork, this isolated UI dependency must be aligned with the full fork rather than kept as a mixed-version workaround.
+- Run #139 produced no artifacts; APK build and upload steps were skipped because the test task failed during resource linking.
