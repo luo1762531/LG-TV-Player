@@ -132,6 +132,8 @@ dependencies {
     implementation libs.concurrent.futures
     implementation libs.lifecycle.service
     implementation libs.media
+    // PlayerView and its XML resources (resize_mode, use_artwork, controller attributes).
+    implementation libs.media3.ui
     implementation libs.palette
     implementation libs.recyclerview
     implementation libs.room.runtime
