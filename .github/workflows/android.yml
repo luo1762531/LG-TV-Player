@@ -9,6 +9,12 @@ on:
       - 'repair/**'
     paths-ignore:
       - '**/*.md'
+  pull_request:
+    branches:
+      - repair/media3-baseline
+      - 'repair/**'
+    paths-ignore:
+      - '**/*.md'
 
 concurrency:
   group: android-build-${{ github.workflow }}-${{ github.ref }}
