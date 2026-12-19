@@ -96,3 +96,12 @@ Do not perform a mechanical package rename for these models in the current patch
 - The safe next boundary is an LG-owned optional MPV capability/provider interface, with DRM capability queried through that interface only when an MPV provider is actually loaded. Keep the MPV engine implementation and native runtime as a separately verified optional module; do not replace missing APIs with reflection-only success or empty stubs.
 - The next test increment should cover adapter mappings against the exact bundled engine APIs, including unsupported values and null/unknown enum handling. Until the MPV bridge and native runtime are available, MPV behavior remains unverified.
 - This is documentation-only and is excluded by the workflow's `paths-ignore: '**/*.md'`; it does not alter the in-flight Android build or production player source.
+
+
+## CI Run #143 compiler result (2026-12-19)
+
+- Run #143 (`50481547048`), commit `9ff850f96d26a6e0a973dea9934a9f28014f0630`, completed with failure. Java 21, Android SDK setup, and Gradle launcher setup passed.
+- The player-contract test task failed during main-source compilation; the JUnit test methods were not reached. The log contains 304 Java compiler diagnostic lines, including 54 missing-package diagnostics.
+- The compiler still cannot resolve custom FongMi/MPV symbols across `PlayerManager`, `PlayerEngine`, `ExoPlayerEngine`, `MpvScriptSession`, subtitle translation/content, and PCM audio translation. Explicit examples include `androidx.media3.mpvplayer`, `androidx.media3.decoder.ffmpeg`, `androidx.media3.exoplayer.iso`, `androidx.media3.ui.danmaku`, `AudioPcmSource`, `PlaybackPcmCapture`, and `TimedPcmBuffer`.
+- The APK build and upload steps were skipped; the run has no artifacts. This confirms that adding official Media3 1.11.1 modules did not supply the custom runtime/API surface.
+- Next implementation work must be source-backed: recover compatible MPV/Media3 extension sources and AARs with license/provenance checks, or isolate those capabilities behind LG-owned contracts while retaining real subtitle/PCM behavior. Do not add placeholder classes or claim the APK is near completion.
