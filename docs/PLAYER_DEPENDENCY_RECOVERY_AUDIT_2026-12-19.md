@@ -105,3 +105,26 @@ Do not perform a mechanical package rename for these models in the current patch
 - The compiler still cannot resolve custom FongMi/MPV symbols across `PlayerManager`, `PlayerEngine`, `ExoPlayerEngine`, `MpvScriptSession`, subtitle translation/content, and PCM audio translation. Explicit examples include `androidx.media3.mpvplayer`, `androidx.media3.decoder.ffmpeg`, `androidx.media3.exoplayer.iso`, `androidx.media3.ui.danmaku`, `AudioPcmSource`, `PlaybackPcmCapture`, and `TimedPcmBuffer`.
 - The APK build and upload steps were skipped; the run has no artifacts. This confirms that adding official Media3 1.11.1 modules did not supply the custom runtime/API surface.
 - Next implementation work must be source-backed: recover compatible MPV/Media3 extension sources and AARs with license/provenance checks, or isolate those capabilities behind LG-owned contracts while retaining real subtitle/PCM behavior. Do not add placeholder classes or claim the APK is near completion.
+
+
+## External recovery route comparison: upstream private APIs vs NewTV2 lite (2026-12-19)
+
+### Upstream availability
+- FongMi/TV issue #817 records a request for `lib-mpvplayer-release.aar` and `lib-decoder-ffmpeg-release.aar`; the author of FongMi/TV replied that the Media3 fork is not open-sourced and suggested other forks. This is direct evidence that the missing current-generation player bridge cannot be assumed obtainable from the public `FongMi/media` repository.
+- A separate issue #778 also records the same missing AAR pair and community members point users toward related forks. This is not evidence of a stable, official binary distribution channel.
+- Do not download random AARs from unrelated forks: verify source commit, Media3 API compatibility, native ABI contents, JNI method signatures, hashes, and license/provenance before considering any artifact.
+
+### NewTV2 lite reference assessment
+- At the inspected NewTV2 commit `350d6301e18c5a695d6bcc134859635b60882e2c`, its `PlayerEngineFactory` always creates `ExoPlayerEngine`; the branch uses stock ExoPlayer-facing APIs and app-owned compatibility models such as `DecoderMode`, `SubtitleSelectionState`, `SubtitleOffsets`, and `SubtitleContent`.
+- Its own source comments explicitly describe a reduced/lite player: MPV engine functionality is removed; `MpvUtil` retains module-management helpers but says the build does not contain the MPV engine; `MpvScriptSession` retains only UI state types and returns no runtime status. Its Exo implementation removes ISO/BD navigation, end-trim source, decoder orchestration, subtitle transcript/secondary subtitle features, and uses stock `ClippingMediaSource` for preload positioning.
+- This is a useful architectural reference for how to move app-facing value objects out of private `androidx.media3.*` namespaces and how to get a stock-Exo baseline. It is not a feature-preserving drop-in solution for LG: adopting the lite route as-is would remove or disable material playback capabilities.
+- The inspected NewTV2 repository has a GPL-3.0 LICENSE.md. Any direct adaptation must preserve GPL-3.0 obligations and file-level provenance; no source was copied in this audit update.
+- Decision: retain the full-feature LG target. Treat a stock-Exo-only build as a separately named fallback milestone only if the user explicitly accepts the listed capability reductions. Do not silently replace MPV/ISO/PCM/subtitle features with no-op implementations.
+
+### Next evidence-backed sequence
+1. Inventory all compile-time references to private Media3 APIs across the app, not only the player package.
+2. Separate pure value models (safe to own in LG) from APIs consumed by the engine implementation.
+3. Preserve working subtitle track selection and style; do not equate that with transcript/secondary subtitle support.
+4. Keep PCM capture/translation disabled only behind an explicit capability state until a real capture implementation is integrated.
+5. Keep MPV as a true optional engine only after the matching Java AAR and native libraries pass ABI/JNI verification; otherwise expose it as unavailable, not as a fake engine.
+6. Re-evaluate whether ISO/BD navigation and FFmpeg motion interpolation have independent public implementations before cutting them from the product.
