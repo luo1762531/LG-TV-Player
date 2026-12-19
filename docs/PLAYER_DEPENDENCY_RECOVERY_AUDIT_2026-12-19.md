@@ -86,3 +86,13 @@ Do not perform a mechanical package rename for these models in the current patch
 - A staged experiment on this repair branch adds the version-catalog alias `media3-ui` at 1.11.1 and includes it in the app dependencies. This is intended to supply PlayerView classes/resources and advance the build to the next independently visible blocker.
 - This is not a claim that stock Media3 1.11.1 supplies the custom FongMi contracts. If the next build exposes API incompatibility or duplicate classes with a future pinned FongMi fork, this isolated UI dependency must be aligned with the full fork rather than kept as a mixed-version workaround.
 - Run #139 produced no artifacts; APK build and upload steps were skipped because the test task failed during resource linking.
+
+
+## Player factory and decoder-test boundary review (2026-12-19)
+
+- `PlayerEngineFactory` still imports `androidx.media3.mpvplayer.MpvPlayer` directly and calls `MpvPlayer.supportsDrm(...)` in `requiresExo(...)`. Its `isMpvReady()` runtime availability check does not remove this compile-time dependency. A build without the MPV bridge still cannot compile this factory, even if runtime selection would fall back to Exo.
+- The factory also imports the non-standard `androidx.media3.exoplayer.hls.CmgConfiguration`; adding official `media3-exoplayer-hls` does not establish that this custom configuration class exists.
+- `DecoderModeTest` currently verifies only enum names and `valueOf(name)` persistence round-tripping. It does not test Exo/MPV enum adapters, supported-mode lists, or settings-to-engine behavior. Treat it as a persistence-contract test, not proof that decoder switching works.
+- The safe next boundary is an LG-owned optional MPV capability/provider interface, with DRM capability queried through that interface only when an MPV provider is actually loaded. Keep the MPV engine implementation and native runtime as a separately verified optional module; do not replace missing APIs with reflection-only success or empty stubs.
+- The next test increment should cover adapter mappings against the exact bundled engine APIs, including unsupported values and null/unknown enum handling. Until the MPV bridge and native runtime are available, MPV behavior remains unverified.
+- This is documentation-only and is excluded by the workflow's `paths-ignore: '**/*.md'`; it does not alter the in-flight Android build or production player source.
