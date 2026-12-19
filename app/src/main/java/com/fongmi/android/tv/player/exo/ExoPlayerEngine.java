@@ -7,7 +7,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
-import androidx.media3.common.DecoderMode;
+import com.fongmi.android.tv.player.contract.DecoderMode;
+
 import androidx.media3.common.DiscMenuController;
 import androidx.media3.common.DolbyVisionOutputPolicy;
 import androidx.media3.common.Format;
@@ -259,12 +260,12 @@ public class ExoPlayerEngine implements PlayerEngine, AnalyticsListener {
     @Nullable
     public DecoderMode getDecoderMode(@C.TrackType int trackType) {
         androidx.media3.exoplayer.DecoderMode mode = session.decoderMode(trackType);
-        return mode == null ? null : mode.toCommonDecoderMode();
+        return mode == null ? null : DecoderMode.valueOf(mode.name());
     }
 
     @Override
     public void setDecoderMode(@C.TrackType int trackType, DecoderMode mode) {
-        session.setDecoderMode(trackType, androidx.media3.exoplayer.DecoderMode.fromCommonDecoderMode(mode));
+        session.setDecoderMode(trackType, androidx.media3.exoplayer.DecoderMode.valueOf(mode.name()));
     }
 
     @Override
