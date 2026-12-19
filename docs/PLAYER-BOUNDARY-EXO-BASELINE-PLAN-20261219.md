@@ -57,3 +57,26 @@ No production edit is approved by this audit. Before the first code patch, inspe
 - `fongmi` remains untouched at the last checked SHA `629ab68c2343457d1e323a2e786a9f0767a3b0ca`.
 - PR #1 remains open and draft; no merge is performed.
 - No APK is confirmed from the latest visible run.
+
+
+## Follow-up call-site audit — 2026-12-19
+
+This pass inspected both TV and mobile playback activities, the engine chooser, playback action helpers, player settings, and the complete public method surface of `PlayerManager`.
+
+### Ten additional verified findings
+
+1. **Both TV and mobile screens share the same facade, not a clean engine abstraction.** Their `VideoActivity` classes call `PlayerManager` for lifecycle, playback, metadata, seek, repeat, and preload. This is a useful seam: the activities do not need to know the concrete Exo or MPV engine for most ordinary operations.
+2. **The TV screen directly consumes fork-specific disc state.** Leanback `VideoActivity` imports `DiscMenuState`, handles disc-menu state callbacks, and exposes disc-menu navigation and touch/key routing. Removing the custom disc API therefore breaks the TV UI even if basic Exo playback compiles.
+3. **The mobile screen has the same disc-menu coupling.** Mobile `VideoActivity` also imports `DiscMenuState`, handles state callbacks, and uses disc/ISO navigation in playback control logic. A baseline build must either retain this capability through an adapter or explicitly gate the UI feature.
+4. **PlayerManager already centralizes the common playback facade.** Its public methods include player access, playback state, play/pause/stop, seek, repeat, metadata, speed, tracks, and preload. These methods provide a better migration boundary than changing every activity to call an engine directly.
+5. **PlayerManager is not yet a portable facade internally.** It imports `MpvPlayer`, `MpvPlayer.AudioPassthroughChange`, and `MpvPlayer.VideoOutputOption`, and exposes MPV script/video-output/pass-through methods. Those should move behind MPV capability interfaces rather than be copied into a new common contract.
+6. **Exo-specific controls leak through the manager too.** `getVideoSettingEventSource()` and `getExoMotionController()` expose Exo implementation details; the latter returns an Exo/FFmpeg controller. These need an optional video-processing capability, not a common engine method.
+7. **PlaybackAction is a hidden cross-feature dependency.** Its track visibility logic asks for decoder modes and audio-subtitle translation state, so simply removing decoder types from PlayerEngine will still leave UI compilation failures. Replace these checks with app-owned capability queries or neutral booleans.
+8. **PlayerEngineDialog is comparatively well isolated.** It selects the engine through `PlaybackAction.getEngine()` and `PlayerManager.setEngine()`, rather than constructing an engine itself. The chooser can likely remain unchanged during the first adapter slice.
+9. **Player settings hard-gate MPV at the UI layer.** Leanback `SettingPlayerActivity` imports `MpvUtil`, calls `MpvUtil.checkInstalled()`, and exposes an MPV configuration dialog. MPV optionality requires changing settings visibility/availability as well as the factory.
+10. **A behavior-neutral first patch is now narrower but still not ready.** Keep `PlayerManager` and both activities unchanged; add an app-owned basic-playback capability wrapper around the existing engine and test it independently. Do not split subtitle or disc APIs in the same patch. The current call-site evidence still does not prove that every `PlayerEngine` method has been inventoried across all source sets.
+
+### Updated implementation gate
+
+The safest next production slice is a small adapter used only inside `PlayerManager` for the already-portable operations (engine type, player, audio channel count, start/stop/release, and error mapping). Preserve existing public methods and custom types as compatibility shims. Before editing, finish a repository-wide call-site inventory for direct engine access and for `PlayerManager` methods that return Exo/MPV/fork-specific types. This pass did not change production code because the remaining cross-source-set inventory is incomplete.
+
