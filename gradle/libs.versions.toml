@@ -7,6 +7,7 @@ compileSdk = "37"
 buildTools = "37.0.0"
 
 room = "2.8.5"
+media3 = "1.11.1"
 
 glide = "5.0.10"
 greenrobot = "3.3.1"
@@ -24,6 +25,7 @@ desugar = "com.android.tools:desugar_jdk_libs_nio:2.1.5"
 leanback = "androidx.leanback:leanback:1.2.0"
 lifecycle-service = "androidx.lifecycle:lifecycle-service:2.11.1"
 media = "androidx.media:media:1.8.0"
+media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 palette = "androidx.palette:palette:1.1.0"
 preference = "androidx.preference:preference:1.2.1"
 recyclerview = "androidx.recyclerview:recyclerview:1.4.0"
