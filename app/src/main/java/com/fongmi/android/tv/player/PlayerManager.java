@@ -141,7 +141,7 @@ public class PlayerManager implements ParseCallback {
     private boolean browseItemReady;
     private boolean danmakuEnabled;
     private boolean refreshAttempted;
-    private boolean mpvDrmExoFallback;
+    private boolean mpvExoFallback;
     private boolean initTrack;
     private final TrackSelectionRestorer trackSelectionRestorer = new TrackSelectionRestorer();
 
@@ -1657,14 +1657,21 @@ public class PlayerManager implements ParseCallback {
         callback.onError(engine.getErrorMessage(e));
     }
 
-    private void fallbackToExoForDrm() {
-        mpvDrmExoFallback = true;
+    private void fallbackToExo() {
+        mpvExoFallback = true;
         PlaybackSnapshot snapshot = PlaybackSnapshot.capture(this);
         replaceEngine(PlayerEngineFactory.create(PlayerEngine.Type.EXO, listener));
         engine.prepareForNewMedia();
         beginPlaybackAttempt(false);
         engine.start(spec.checkUa(), snapshot.positionMs());
         snapshot.restorePlayerState(this);
+    }
+
+    private static boolean isMpvDecoderFailure(PlaybackException error) {
+        // The MPV bridge reports native demux/decode failures as DECODING_FAILED.
+        // Keep the cross-engine retry narrow: decoder resource reclamation and
+        // Exo-specific initialization/query errors are not MPV failure signals.
+        return error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED;
     }
 
     private void restartCurrent() {
@@ -1698,7 +1705,7 @@ public class PlayerManager implements ParseCallback {
     }
 
     private void ensureEngine(PlaySpec spec) {
-        if (mpvDrmExoFallback) {
+        if (mpvExoFallback) {
             if (engine.getType() != PlayerEngine.Type.EXO || engine.needsRebuild()) replaceEngine(PlayerEngineFactory.create(PlayerEngine.Type.EXO, listener));
             return;
         }
@@ -1790,7 +1797,7 @@ public class PlayerManager implements ParseCallback {
     private void startMediaItem(long timeout, long startPositionMs, boolean newMedia, boolean prepare) {
         endSpeedPress();
         if (newMedia && refreshAttempted) spec.refresh();
-        if (newMedia) mpvDrmExoFallback = false;
+        if (newMedia) mpvExoFallback = false;
         MediaItem current = player.getCurrentMediaItem();
         boolean newContent = newMedia && (current == null || !TextUtils.equals(current.mediaId, spec.getKey()));
         boolean playWhenReady = player.getPlayWhenReady();
@@ -2205,8 +2212,9 @@ public class PlayerManager implements ParseCallback {
             if (LogSession.get().isRunning()) Log.e("TV-Playback", "player=" + Integer.toHexString(System.identityHashCode(player)) + " event=playerError playbackId=" + playbackId + " attempt=" + playbackAttempt + " code=" + e.getErrorCodeName());
             if (spec == null) return;
             clearPreload();
-            if (engine.getType() == PlayerEngine.Type.MPV && e.errorCode == PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED && !mpvDrmExoFallback) {
-                fallbackToExoForDrm();
+            if (engine.getType() == PlayerEngine.Type.MPV && !mpvExoFallback
+                    && (e.errorCode == PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED || isMpvDecoderFailure(e))) {
+                fallbackToExo();
                 return;
             }
             PlayerEngine.ErrorAction action = engine.handleError(e);

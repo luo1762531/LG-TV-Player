@@ -15,6 +15,8 @@ import com.fongmi.android.tv.utils.WebViewUtil;
 import com.github.catvod.net.OkHttp;
 import com.github.catvod.utils.Json;
 import com.github.catvod.utils.Task;
+import com.github.catvod.utils.concurrent.CancellationRegistry;
+import com.github.catvod.utils.concurrent.ParseCompletionGate;
 import com.google.common.net.HttpHeaders;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -25,15 +27,12 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import okhttp3.Call;
@@ -41,8 +40,8 @@ import okhttp3.Response;
 
 public class ParseJob implements ParseCallback {
 
-    private final AtomicBoolean done = new AtomicBoolean();
-    private final Set<Call> calls = ConcurrentHashMap.newKeySet();
+    private final ParseCompletionGate completion = new ParseCompletionGate();
+    private final CancellationRegistry<Call> calls = new CancellationRegistry<>(Call::cancel);
     private final List<ParseWebView> webViews;
     private ScheduledFuture<?> timeout;
     private ExecutorService executor;
@@ -113,9 +112,9 @@ public class ParseJob implements ParseCallback {
     private void jsonParse(Parse item, String webUrl, boolean fatal) throws Exception {
         Map<String, String> headers = getHeaders(item);
         Call call = OkHttp.newCall(item.getUrl() + webUrl, headers);
-        calls.add(call);
+        if (!calls.register(call)) return;
         try {
-            if (done.get()) return;
+            if (completion.isCompleted()) return;
             try (Response res = call.execute()) {
                 readJsonResult(res, headers, item, fatal);
             }
@@ -203,7 +202,7 @@ public class ParseJob implements ParseCallback {
             return;
         }
         App.post(() -> {
-            if (done.get()) return;
+            if (completion.isCompleted()) return;
             webViews.add(ParseWebView.create(App.get()).start(key, from, headers, url, click, callback, !url.contains("player/?url=")));
         });
     }
@@ -232,7 +231,7 @@ public class ParseJob implements ParseCallback {
     }
 
     private void complete(Consumer<ParseCallback> result) {
-        if (!done.compareAndSet(false, true)) return;
+        if (!completion.tryComplete()) return;
         App.post(() -> deliverResult(result));
     }
 
@@ -245,16 +244,20 @@ public class ParseJob implements ParseCallback {
     }
 
     public void stop() {
-        done.set(true);
+        completion.cancel();
         callback = null;
         if (timeout != null) timeout.cancel(false);
-        for (Call call : calls) call.cancel();
-        calls.clear();
+        calls.cancelAll();
         if (executor != null) executor.shutdownNow();
         if (infinite != null) infinite.shutdownNow();
         infinite = null;
         executor = null;
-        for (ParseWebView webView : webViews) webView.release();
-        webViews.clear();
+        // WebView creation and destruction must stay on the main thread. Posting cleanup
+        // also serializes it after any startWeb runnable that has already passed its
+        // completion check; completion.cancel() prevents later runnables from adding views.
+        App.post(() -> {
+            for (ParseWebView webView : webViews) webView.release();
+            webViews.clear();
+        });
     }
 }
