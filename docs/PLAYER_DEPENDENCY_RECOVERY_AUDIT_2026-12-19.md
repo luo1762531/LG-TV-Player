@@ -50,3 +50,28 @@ The earlier LG audit in PR #1 already established several important points, so t
 - The prior audit also records that the current upstream FongMi app imports those types while the public Media3 fork does not define them. This is a separate app/runtime API boundary, not a simple missing Maven coordinate.
 - Therefore the immediate next task is not to copy the WebHTV Maven repository or repeat its build. It is to map each missing contract to a real implementation/provenance and preserve LG's external MPV Runtime design.
 - PR #1 remains Draft and is a separate repair line. This audit branch is based on the decoder-contract repair line; do not merge the two lines automatically.
+
+
+## Contract migration safety review (2026-12-19)
+
+The latest source review confirms that the three subtitle models cannot be migrated as a simple package rename:
+
+### Subtitle selection state
+- The engine contract returns `SubtitleSelectionState` and callers read `primarySelection`, `activeSecondarySelection`, and `requestedSecondarySelection`.
+- Callers also depend on `isPrimary(...)` and `isActiveSecondary(...)`.
+- `PlayerManager` uses these values when restoring translated tracks and deciding whether the primary or secondary track is active.
+- Any LG-owned replacement must preserve all three selection references and these comparison semantics; a two-field primary/secondary model is insufficient.
+
+### Subtitle offsets
+- Offsets are read by the player engine, settings snapshot/restore, subtitle offset dialog, playback content context, and audio/video subtitle synchronization.
+- The values are independently stored as `primaryMs` and `secondaryMs`; the UI supports linked adjustment but still preserves independent values.
+- The current Media3 fork also exposes offsets through the custom Player API and playback transfer settings. A package-only move would leave those public methods coupled to the old type.
+- Safe migration requires an explicit adapter at the Player/transfer-state boundary, not a blind import replacement.
+
+### Subtitle content
+- Playback content UI consumes `state`, `entries`, and each entry's `startTimeUs`, `endTimeUs`, `text`, and `image` fields.
+- Status handling distinguishes LOADING, COMPLETE, PARTIAL, TRUNCATED, ERROR, and UNSUPPORTED. Retry behavior is selection-specific and must remain separate for primary and secondary tracks.
+- `PlayerManager` uses completed subtitle entries to determine active cue text for synchronization. A UI-only model or a model that always reports UNSUPPORTED would break real behavior.
+
+### Decision
+Do not perform a mechanical package rename for these models in the current patch. First define LG-owned immutable contract types and conversion adapters, then migrate the engine interface and each consumer in a separately testable change. Keep the existing Media3 bridge in place until the adapters compile against the exact pinned fork. This avoids a partially migrated state that cannot compile or silently drops subtitle behavior.
