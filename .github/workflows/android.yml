@@ -32,6 +32,24 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x gradlew
 
+      - name: Capture resolved player dependency graph
+        shell: bash
+        run: |
+          mkdir -p build/diagnostics
+          ./gradlew :app:dependencies --configuration leanbackDebugCompileClasspath --no-daemon > build/diagnostics/leanbackDebugCompileClasspath.txt
+          ./gradlew :app:dependencies --configuration leanbackDebugRuntimeClasspath --no-daemon > build/diagnostics/leanbackDebugRuntimeClasspath.txt
+          ./gradlew :app:dependencyInsight --dependency androidx.media3 --configuration leanbackDebugCompileClasspath --no-daemon > build/diagnostics/media3-compile-insight.txt || true
+          ./gradlew :app:dependencyInsight --dependency androidx.media3 --configuration leanbackDebugRuntimeClasspath --no-daemon > build/diagnostics/media3-runtime-insight.txt || true
+          echo "Dependency reports saved under build/diagnostics."
+
+      - name: Upload dependency diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LG-TV-Player-Dependency-Diagnostics
+          path: build/diagnostics/
+          if-no-files-found: warn
+
       - name: Test player contracts (retry transient repository errors only)
         shell: bash
         run: |
