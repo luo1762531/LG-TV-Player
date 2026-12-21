@@ -81,8 +81,8 @@ final class ExoPlayerSession {
         this.dolbyVisionOutputPolicy = OutputSetting.getDolbyVisionOutputPolicy();
         this.initialMotionFps = OutputSetting.getMotionFps();
         this.decoderPrewarmingEnabled = PreloadSetting.shouldPrewarmDecoder();
-        DecoderMode audioMode = DecoderMode.fromCommonDecoderMode(androidx.media3.common.DecoderMode.valueOf(PlayerSetting.getDecoderMode(PlayerSetting.ENGINE_EXO, C.TRACK_TYPE_AUDIO).name()));
-        DecoderMode videoMode = DecoderMode.fromCommonDecoderMode(androidx.media3.common.DecoderMode.valueOf(PlayerSetting.getDecoderMode(PlayerSetting.ENGINE_EXO, C.TRACK_TYPE_VIDEO).name()));
+        DecoderMode audioMode = DecoderMode.valueOf(PlayerSetting.getDecoderMode(PlayerSetting.ENGINE_EXO, C.TRACK_TYPE_AUDIO).name());
+        DecoderMode videoMode = DecoderMode.valueOf(PlayerSetting.getDecoderMode(PlayerSetting.ENGINE_EXO, C.TRACK_TYPE_VIDEO).name());
         this.decoderManager = new DecoderManager(audioMode, videoMode);
         TrackSelector.Factory decodeTrackSelectorFactory = context -> createTrackSelector();
         SecondaryTextTrackSelector.Factory secondaryTextTrackSelectorFactory = new SecondaryTextTrackSelector.Factory(decodeTrackSelectorFactory);
