@@ -4707,12 +4707,11 @@ class Spider(PanSpider):
             for pair in pairs:
                 ep_name, ep_url = pair.split("$", 1)
                 ep_url = ep_url.strip()
-                if ep_url and self._k4_is_4k(ep_url):
+                if ep_url.startswith(("http://", "https://")):
                     eps.append("%s$%s%s" % (ep_name.strip(), K4_PREFIX, ep_url))
             if not eps:
                 continue
-            if len(pairs) > 1 and len(eps) == 1:
-                continue          # 分集剧只有首集能换链，整条不要
+            # 保留识别到的可用集数，避免整条线路被误删。
             nm = re.sub(r"[$#]", " ", name).strip() or "高码云"
             if "4K" not in nm.upper():
                 nm = "4K·" + nm
