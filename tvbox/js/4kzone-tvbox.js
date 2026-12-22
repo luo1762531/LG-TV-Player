@@ -217,6 +217,103 @@ class LG4KZone {
     } catch (_) { return {}; }
   }
 
+  yidongB64Encode(value) {
+    const key = "PVGDwmcvfs1uV3d1";
+    let iv = "";
+    for (let i=0;i<16;i++) iv += String.fromCharCode(Math.floor(Math.random()*256));
+    const encrypted = aesX("CBC",true,String(value),false,key,iv,true);
+    const raw = iv + atob(encrypted);
+    return btoa(raw);
+  }
+
+  yidongB64Decode(value) {
+    const key = "PVGDwmcvfs1uV3d1";
+    const raw = atob(text(value));
+    if (raw.length < 32) throw new Error("移动云盘密文长度无效");
+    const iv = raw.slice(0,16), cipher = btoa(raw.slice(16));
+    return aesX("CBC",false,cipher,true,key,iv,false);
+  }
+
+  async yidongPost(path, payload) {
+    const headers = {
+      "User-Agent":"Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
+      "Accept":"application/json, text/plain, */*",
+      "Content-Type":"application/json;charset=UTF-8",
+      "X-Deviceinfo":"||9|12.27.0|firefox|140.0|12b780037221ab547c682223327dc9cd||linux unknow|1920X526|zh-CN|||",
+      "hcy-cool-flag":"1", "CMS-DEVICE":"default", "x-m4c-caller":"PC",
+      "X-Yun-Api-Version":"v1", "Origin":"https://yun.139.com", "Referer":"https://yun.139.com/"
+    };
+    for (let attempt=0;attempt<3;attempt++) {
+      try {
+        const body = this.yidongB64Encode(JSON.stringify(payload));
+        const response = await req("https://share-kd-njs.yun.139.com/yun-share"+path,{
+          method:"POST",headers,body,timeout:20000,callTimeout:22000
+        });
+        if (!response || response.error || Number(response.code)<200 || Number(response.code)>=300) continue;
+        const decoded = this.yidongB64Decode(text(response.content));
+        const data = JSON.parse(text(decoded));
+        if (data && String(data.resultCode)==="0") return data;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  async resolveYidongShare(shareUrl, selectedFid = "", listOnly = false) {
+    const url = text(shareUrl);
+    const match = url.match(/yun\\.139\\.com\\/shareweb\\/#?\\/?w?\\/i\\/([A-Za-z0-9]+)/i);
+    if (!match) return null;
+    const linkId = match[1];
+    const pwdMatch = url.match(/[?&]pwd=([A-Za-z0-9]+)/i);
+    const passwd = pwdMatch ? pwdMatch[1] : "";
+    const files = [], frontier = [""];
+    let current = frontier;
+    for (let depth=0;depth<4 && current.length;depth++) {
+      const next = [];
+      for (const parent of current.slice(0,8)) {
+        const reqData = {account:"",linkID:linkId,pCaID:parent || "root"};
+        if (passwd) reqData.passwd = passwd;
+        const data = await this.yidongPost("/richlifeApp/devapp/IOutLink/getOutLinkInfoV6",{getOutLinkInfoReq:reqData});
+        if (!data) continue;
+        const rows = data.data || {};
+        for (const item of (rows.coLst || [])) {
+          const fid = text(item.coID), suffix = text(item.coSuffix);
+          const name = text(item.coName || fid);
+          if (fid && (/^(mp4|mkv|mov|m4v|avi|ts|m3u8|flv|webm)$/i.test(suffix) || /\\.(mp4|mkv|mov|m4v|avi|ts|m3u8|flv|webm)$/i.test(name)))
+            files.push({fid,name,size:text(item.coSize),linkId});
+        }
+        for (const folder of (rows.caLst || []).slice(0,3)) if (folder.caID) next.push(text(folder.caID));
+        if (files.length>=60) break;
+      }
+      current = next.slice(0,8);
+      if (files.length>=60) break;
+    }
+    if (!files.length) return null;
+    if (listOnly) return {files,kind:"移动云盘"};
+    const item = files.find(x=>x.fid===text(selectedFid)) || files[0];
+    const data = await this.yidongPost("/richlifeApp/devapp/IOutLink/getContentInfoFromOutLink",{
+      getContentInfoFromOutLinkReq:{account:"",linkID:linkId,contentId:item.fid}
+    });
+    const info = data && data.data && data.data.contentInfo;
+    let direct = text(info && (info.presentHURL || info.presentURL || info.presentLURL));
+    if (!direct) return null;
+    if (direct.includes(".m3u8")) {
+      try {
+        const master = await req(direct,{headers:{"User-Agent":"Mozilla/5.0 Firefox/140.0","Referer":"https://yun.139.com/"},timeout:12000,callTimeout:15000});
+        const lines = text(master.content).split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+        let best="",area=-1;
+        for(let i=0;i<lines.length;i++) if(lines[i].startsWith("#EXT-X-STREAM-INF")){
+          const m=lines[i].match(/RESOLUTION=(\\d+)x(\\d+)/i);
+          const size=m?Number(m[1])*Number(m[2]):0;
+          if(lines[i+1] && !lines[i+1].startsWith("#") && size>area){area=size;best=lines[i+1];}
+        }
+        if(best){
+          direct = new URL(best,direct).toString();
+          if(!best.includes("?") && master.content && direct.indexOf("?")<0 && text(info.presentURL).includes("?")) direct += "?"+text(info.presentURL).split("?").slice(1).join("?");
+        }
+      } catch (_) {}
+    }
+    return {url:direct,header:{"User-Agent":"Mozilla/5.0 Firefox/140.0","Referer":"https://yun.139.com/"},name:item.name,fid:item.fid,kind:"移动云盘"};
+  }
   feijiEncryptHex(value) {
     const key = "dingHao-disk-app";
     const b64 = aesX("AES/ECB", true, String(value), false, key, "", true);
@@ -360,6 +457,19 @@ class LG4KZone {
         return {list:[{vod_id:id,vod_name:name,vod_pic:"",vod_remarks:"小飞机 · "+episodes.length+"个视频",vod_content:"已读取小飞机分享目录，选择对应视频文件播放。",vod_play_from:"小飞机网盘文件",vod_play_url:episodes.join("#")}]};
       }
     }
+    if (kind === "移动云盘") {
+      const listing = await this.resolveYidongShare(url,"",true);
+      if (listing && listing.files.length) {
+        const episodes = listing.files.map((item,index)=>{
+          const playId = "lgpanfile:"+encodeURIComponent(JSON.stringify({kind:"移动云盘",url,fid:item.fid}));
+          return (item.name || ("视频"+(index+1)))+"$"+playId;
+        });
+        return {list:[{vod_id:id,vod_name:name,vod_pic:"",vod_remarks:"移动云盘 · "+episodes.length+"个视频",vod_content:"已读取移动云盘分享目录，选择视频文件播放。",vod_play_from:"移动云盘文件",vod_play_url:episodes.join("#")}]};
+      }
+    }
+    if (kind === "蓝奏") {
+      return {list:[{vod_id:id,vod_name:name,vod_pic:"",vod_remarks:"蓝奏云分享",vod_content:"蓝奏云JS挑战及文件列表适配正在完善。",vod_play_from:"蓝奏云分享链接",vod_play_url:"打开分享链接$"+url}]};
+    }
     if (kind === "UC" || kind === "夸克") {
       const listing = await this.resolvePanShare(url, "", true);
       if (listing && listing.files.length) {
@@ -453,7 +563,7 @@ class LG4KZone {
       let selected = null;
       try { selected = JSON.parse(decodeURIComponent(playId.slice("lgpanfile:".length))); } catch (_) {}
       if (!selected || !selected.url || !selected.fid) return {parse:0,url:"",msg:"网盘文件参数无效"};
-      const resolved = selected.kind === "小飞机" ? await this.resolveFeijiShare(selected.url, selected.fid, false, selected.uuid) : await this.resolvePanShare(selected.url, selected.fid);
+      const resolved = selected.kind === "小飞机" ? await this.resolveFeijiShare(selected.url, selected.fid, false, selected.uuid) : selected.kind === "移动云盘" ? await this.resolveYidongShare(selected.url, selected.fid, false) : await this.resolvePanShare(selected.url, selected.fid);
       if (resolved) return {parse:0,url:resolved.url,header:resolved.header};
       return {parse:0,url:"",msg:"该视频暂时无法获取直链，请稍后重试"};
     }
