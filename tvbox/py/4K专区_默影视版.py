@@ -4496,7 +4496,7 @@ class Spider(PanSpider):
         for host in K4_CMS_HOSTS:
             try:
                 r = self._k4_sess.get("%s/api.php/app/%s?%s" % (host, path, q),
-                                      headers=K4_API_HEADERS, timeout=12)
+                                      headers=K4_API_HEADERS, timeout=7)
                 if r.status_code != 200:
                     continue
                 data = r.json()
@@ -4629,20 +4629,16 @@ class Spider(PanSpider):
             return {"list": []}
         name = str(vod.get("vod_name") or "")
         # 影探已有 4K 时网盘只做快速补位（2s 预算）；影探没线路时才多等一会儿
-        budget = 3.0 if groups else 4.5
+        budget = 1.2 if groups else 1.8
         pan_groups = []
         pool = ThreadPoolExecutor(max_workers=2)
         try:
             f_pan = pool.submit(self._pan_groups_by_name, name, 2, budget)
-            f_warm = pool.submit(self._warm_k4, groups)   # 影探线路提前换链，热身缓存
+            # 不在详情页预热播放解析，避免用户打开详情时等待多轮换链。
             try:
-                pan_groups = f_pan.result(timeout=budget + 4) or []
+                pan_groups = f_pan.result(timeout=budget + 1.0) or []
             except Exception:
                 pan_groups = []
-            try:
-                f_warm.result(timeout=1)
-            except Exception:
-                pass
         except Exception:
             pan_groups = []
         finally:
@@ -4838,59 +4834,25 @@ class Spider(PanSpider):
         return groups
 
     def _rank_groups(self, groups):
-        """按起播耗时给线路排序：先取到播放地址，再发 2KB Range 请求量首包耗时，不通的直接丢"""
+        """详情页只做快速去重，不在加载时逐条请求播放地址或 Range 探测。"""
         if not groups:
             return []
-
-        def probe(g):
-            label, eps = g
-            pid = eps[0].split("$", 1)[1] if "$" in eps[0] else ""
-            if not pid:
-                return (99999, label, eps)
-            t0 = time.time()
-            try:
-                p = self.playerContent("", pid, []) or {}
-                url = str(p.get("url") or "")
-                if not url:
-                    return (99999, label, eps)
-                hdr = dict(p.get("header") or {})
-                hdr["Range"] = "bytes=0-2047"
-                r = self._k4_sess.get(url, headers=hdr, timeout=5, stream=True)
-                if r.status_code not in (200, 206):
-                    r.close()
-                    return (99999, label, eps)
-                for _ in r.iter_content(2048):
-                    break
-                r.close()
-                return (int((time.time() - t0) * 1000), label, eps)
-            except Exception:
-                return (99999, label, eps)
-
-        uniq, seen = [], set()
-        for g in groups:
-            k = g[1][0].split("$", 1)[-1] if g[1] else ""
-            sig = (g[0], len(g[1]), k[:80])
-            if sig in seen:
+        out, seen = [], set()
+        for group in groups:
+            if not isinstance(group, (list, tuple)) or len(group) < 2:
                 continue
-            seen.add(sig)
-            uniq.append(g)
-        groups = uniq
-        res = []
-        try:
-            with ThreadPoolExecutor(max_workers=min(6, len(groups))) as ex:
-                for ms, label, eps in ex.map(probe, groups):
-                    if ms < 99999:
-                        res.append((ms, label, eps))
-        except Exception:
-            return []
-        res.sort(key=lambda x: x[0])
-        # 同一线路标签只留最快的一条（不同分享链接常指向同一份文件，没必要重复列）
-        out, seen_label = [], set()
-        for ms, label, eps in res:
-            if label in seen_label:
+            label, eps = group[0], group[1]
+            if not isinstance(eps, (list, tuple)):
                 continue
-            seen_label.add(label)
-            out.append((ms, "%s %.1fs" % (label, ms / 1000.0), eps))
+            valid = [str(ep).strip() for ep in eps
+                     if "$" in str(ep) and str(ep).split("$", 1)[1].strip().startswith(("http://", "https://"))]
+            if not valid:
+                continue
+            signature = (str(label), tuple(valid[:3]))
+            if signature in seen:
+                continue
+            seen.add(signature)
+            out.append((0, str(label), valid))
         return out
 
     @staticmethod
