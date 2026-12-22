@@ -5080,8 +5080,10 @@ class Spider(PanSpider):
 
         def request_one(item):
             host, target = item
+            # requests.Session 不保证跨线程安全；每个解析任务使用独立会话，避免并发共享连接池状态。
+            session = make_session()
             try:
-                response = self._k4_sess.get(target, headers=headers, timeout=5)
+                response = session.get(target, headers=headers, timeout=5)
                 if response.status_code < 200 or response.status_code >= 300:
                     return ""
                 result = self._k4_decode(response.text)
@@ -5093,6 +5095,11 @@ class Spider(PanSpider):
                 return result if result_host and result_host not in parser_hosts else ""
             except Exception:
                 return ""
+            finally:
+                try:
+                    session.close()
+                except Exception:
+                    pass
 
         pool = ThreadPoolExecutor(max_workers=min(6, len(targets) or 1))
         futures = [pool.submit(request_one, item) for item in targets]
