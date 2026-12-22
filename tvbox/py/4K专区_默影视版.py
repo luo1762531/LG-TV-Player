@@ -4537,6 +4537,18 @@ class Spider(PanSpider):
             return payload
         return []
 
+    @staticmethod
+    def _k4_value(data, key, default=None):
+        """分页等元数据兼容顶层与 data 包装层。"""
+        if not isinstance(data, dict):
+            return default
+        if data.get(key) is not None:
+            return data.get(key)
+        payload = data.get("data")
+        if isinstance(payload, dict) and payload.get(key) is not None:
+            return payload.get(key)
+        return default
+
     def _k4_classes(self):
         ts, cached = self._k4_cls_cache
         if cached and time.time() - ts < 21600:
@@ -4562,10 +4574,11 @@ class Spider(PanSpider):
 
     @staticmethod
     def _k4_vod(it):
-        return {"vod_id": K4_PREFIX + str(it.get("vod_id", "")),
-                "vod_name": it.get("vod_name", ""),
-                "vod_pic": it.get("vod_pic", ""),
-                "vod_remarks": it.get("vod_remarks", "")}
+        vid = it.get("vod_id", it.get("id", it.get("video_id", "")))
+        return {"vod_id": K4_PREFIX + str(vid or ""),
+                "vod_name": it.get("vod_name", it.get("name", it.get("title", ""))),
+                "vod_pic": it.get("vod_pic", it.get("pic", it.get("cover", ""))),
+                "vod_remarks": it.get("vod_remarks", it.get("remarks", it.get("note", "")))}
 
     # ---------------- 首页 / 分类 / 搜索 ----------------
     def homeContent(self, filter):
@@ -4594,9 +4607,9 @@ class Spider(PanSpider):
         data = self._k4_api("video", {"tid": t[3:] or "1", "pg": str(page), "limit": "18"})
         lst = [self._k4_vod(x) for x in self._k4_rows(data) if isinstance(x, dict)]
         return {"list": lst, "page": page,
-                "pagecount": int(data.get("pagecount") or 9999),
-                "limit": int(data.get("limit") or 18),
-                "total": int(data.get("total") or 0)}
+                "pagecount": int(self._k4_value(data, "pagecount", 9999) or 9999),
+                "limit": int(self._k4_value(data, "limit", 18) or 18),
+                "total": int(self._k4_value(data, "total", 0) or 0)}
 
     def searchContent(self, key, quick, pg="1"):
         out = []
@@ -4717,10 +4730,19 @@ class Spider(PanSpider):
         """影探单片的元信息 + 可换链的 4K 线路组（分集剧残缺线路直接剔除）"""
         data = self._k4_api("video_detail", {"id": str(vid)})
         item = data.get("data")
+        if isinstance(item, dict):
+            for key in ("vod", "video", "detail", "info"):
+                nested = item.get(key)
+                if isinstance(nested, dict):
+                    item = nested
+                    break
+            else:
+                if isinstance(item.get("list"), list):
+                    item = next((x for x in item["list"] if isinstance(x, dict)), item)
         if isinstance(item, list):
             item = next((x for x in item if isinstance(x, dict)), None)
         if not isinstance(item, dict):
-            rows = data.get("list") or []
+            rows = self._k4_rows(data)
             item = next((x for x in rows if isinstance(x, dict)), None)
         if not isinstance(item, dict):
             self._k4_meta_debug = "详情响应无影片对象；data类型=%s，顶层字段=%s" % (
