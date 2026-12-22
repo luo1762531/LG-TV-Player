@@ -4689,15 +4689,26 @@ class Spider(PanSpider):
             return None, []
         vod = {k: v for k, v in item.items() if k != "vod_url_with_player"}
         sources = []
-        players = item.get("vod_url_with_player")
-        if isinstance(players, list) and players:
+        players = (item.get("vod_url_with_player") or item.get("vodUrlWithPlayer") or
+                   item.get("player_list") or item.get("players"))
+        if isinstance(players, str):
+            try:
+                players = json.loads(players)
+            except Exception:
+                players = []
+        if isinstance(players, dict):
+            players = list(players.values())
+        if isinstance(players, list):
             for p in players:
-                if isinstance(p, dict) and p.get("url"):
-                    sources.append((str(p.get("name") or p.get("code") or "").strip(),
-                                    str(p.get("url"))))
+                if not isinstance(p, dict):
+                    continue
+                source_url = p.get("url") or p.get("play_url") or p.get("playUrl") or p.get("link") or p.get("src")
+                if source_url:
+                    sources.append((str(p.get("name") or p.get("code") or p.get("from") or "4K线路").strip(),
+                                    str(source_url)))
         if not sources:
-            froms = str(vod.get("vod_play_from") or "").split("$$$")
-            gs = str(vod.get("vod_play_url") or "").split("$$$")
+            froms = str(vod.get("vod_play_from") or vod.get("play_from") or vod.get("from") or "").split("$$")
+            gs = str(vod.get("vod_play_url") or vod.get("play_url") or vod.get("urls") or "").split("$$")
             for i, g in enumerate(gs):
                 sources.append((froms[i] if i < len(froms) else "线路%d" % (i + 1), g))
         groups = []
@@ -4978,12 +4989,21 @@ class Spider(PanSpider):
         if text.startswith("{"):
             try:
                 obj = json.loads(text)
-                data = obj.get("data") if isinstance(obj.get("data"), dict) else {}
+                data = obj.get("data")
+                if isinstance(data, str) and data.strip().startswith("{"):
+                    data = json.loads(data)
+                if not isinstance(data, dict):
+                    data = {}
+                code = obj.get("code")
+                if code is not None and str(code) not in ("0", "1", "200", "success", "SUCCESS"):
+                    return ""
                 text = str(obj.get("url") or obj.get("playUrl") or obj.get("play_url") or
-                           obj.get("link") or data.get("url") or data.get("playUrl") or
-                           data.get("play_url") or data.get("link") or "").strip()
+                           obj.get("link") or obj.get("src") or data.get("url") or
+                           data.get("playUrl") or data.get("play_url") or data.get("link") or
+                           data.get("src") or "").strip()
             except Exception:
                 return ""
+        text = text.replace("&amp;", "&").replace("&#38;", "&")
         if not text.startswith(("http://", "https://")):
             match = (re.search(r"https?://[^\s\"'<>]+(?:m3u8|mp4|mkv)(?:\?[^\s\"'<>]*)?", text, re.I) or
                      re.search(r"<(?:source|video)[^>]+src=['\"]([^'\"]+)", text, re.I))
