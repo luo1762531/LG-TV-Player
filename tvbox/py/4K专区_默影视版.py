@@ -4927,11 +4927,8 @@ class Spider(PanSpider):
             for scheme in ("https://", "http://"):
                 target = "%s%s/api/index?appid=10001&videoUrl=%s&parsesId=%d" % (
                     scheme, K4_PARSE_HOSTS[hi], quoted, pid)
-                for rnd in range(2):
-                    if rnd:
-                        time.sleep(0.3)
-                    try:
-                        r = self._k4_sess.get(target, headers=headers, timeout=25)
+                try:
+                    r = self._k4_sess.get(target, headers=headers, timeout=8)
                         if r.status_code < 200 or r.status_code >= 300:
                             continue
                         got = self._k4_decode(r.text)
@@ -4939,8 +4936,8 @@ class Spider(PanSpider):
                             got_host = (got.split("/")[2].split(":")[0] if "//" in got else "").lower()
                             if got_host != K4_PARSE_HOSTS[hi].lower():
                                 return got
-                    except Exception:
-                        continue
+                except Exception:
+                    continue
         return ""
 
     @staticmethod
@@ -4954,15 +4951,17 @@ class Spider(PanSpider):
                 data = obj.get("data")
                 if isinstance(data, str) and data.strip().startswith("{"):
                     data = json.loads(data)
+                direct_data = data.strip() if isinstance(data, str) else ""
                 if not isinstance(data, dict):
                     data = {}
                 code = obj.get("code")
                 if code is not None and str(code) not in ("0", "1", "200", "success", "SUCCESS"):
                     return ""
                 text = str(obj.get("url") or obj.get("playUrl") or obj.get("play_url") or
-                           obj.get("link") or obj.get("src") or data.get("url") or
-                           data.get("playUrl") or data.get("play_url") or data.get("link") or
-                           data.get("src") or "").strip()
+                           obj.get("link") or obj.get("src") or
+                           (direct_data if direct_data.startswith(("http://", "https://")) else "") or
+                           data.get("url") or data.get("playUrl") or data.get("play_url") or
+                           data.get("link") or data.get("src") or "").strip()
             except Exception:
                 return ""
         text = text.replace("&amp;", "&").replace("&#38;", "&")
