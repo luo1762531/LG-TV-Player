@@ -5131,9 +5131,8 @@ class Spider(PanSpider):
                 try:
                     parsed_result = urlsplit(result)
                     result_host = (parsed_result.hostname or "").lower()
-                    result_valid = (parsed_result.scheme.lower() in ("http", "https")
-                                    and bool(result_host) and parsed_result.port is not None or
-                                    parsed_result.scheme.lower() in ("http", "https") and bool(result_host))
+                    _ = parsed_result.port
+                    result_valid = parsed_result.scheme.lower() in ("http", "https") and bool(result_host)
                 except Exception:
                     result_host, result_valid = "", False
                 # 解析结果若仍指向任一解析入口，说明只是回显/二次跳转，不能当成可播直链。
