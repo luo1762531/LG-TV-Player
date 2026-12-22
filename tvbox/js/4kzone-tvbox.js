@@ -3,7 +3,7 @@
 // Pan aggregation and first-stage UC/Quark anonymous link resolution.
 // Uses the generic TVBox QuickJS globals: req() and aesX().
 
-const CMS_HOSTS = ["http://fkcms.lyyytv.cn", "http://cms.lyyytv.cn"];
+const CMS_HOSTS = ["http://cmsyt.lyyytv.cn", "http://fkcms.lyyytv.cn", "http://cms.lyyytv.cn"];
 const PARSE_HOSTS = ["4kzj.lyyytv.cn", "yjy.lyyytv.cn", "fys.lyyytv.cn"];
 const PARSE_COMBOS = [[0,10],[1,12],[0,9],[1,9],[2,16],[0,8]];
 const K4_HOST = /(?:^|\.)(?:ym4kjx|hd4kjx|sd4kjx|mm4kjx|mv4kjx|vk4kjx)\.lyyyt(?:v|w)\.cn$/i;
@@ -206,7 +206,7 @@ class LG4KZone {
   async categoryContent(tid, pg, filter, extend) {
     const page = Math.max(1, parseInt(pg || "1",10) || 1);
     const typeId = text(tid).replace(/^k4_/, "") || "1";
-    const data = await this.api("video", {tid:typeId, pg:String(page), limit:"18"});
+    const data = await this.api("video", {tid:typeId, pg:String(page), limit:"18", token:""});
     return {
       list:(data.list || []).filter(x => x && typeof x === "object").map(x => this.card(x)),
       page, pagecount:Number(data.pagecount || 9999), limit:Number(data.limit || 18), total:Number(data.total || 0)
@@ -719,7 +719,7 @@ class LG4KZone {
   }
   async searchContent(key, quick, pg = "1") {
     const page = String(pg || "1");
-    const data = await this.api("search", {text:text(key), pg:page});
+    const data = await this.api("search", {text:text(key), pg:page, token:""});
     const cms = (data.list || []).filter(x => x && typeof x === "object").map(x => this.card(x));
     const pans = await this.panSearch(key, page);
     return {
@@ -730,7 +730,7 @@ class LG4KZone {
   }
 
   async meta(id) {
-    const data = await this.api("video_detail", {id:text(id)});
+    const data = await this.api("video_detail", {id:text(id), token:""});
     const object = value => value && typeof value === "object" && !Array.isArray(value);
     const playKeys = ["vod_url_with_player","vodUrlWithPlayer","player_list","playerList","players",
       "vod_play_from","vod_play_url","play_from","play_url","playUrl","urls","url","sources","play"];
