@@ -1369,7 +1369,7 @@ class FeijipanDrive:
         if not isinstance(data, dict) or str(data.get("status")) not in ("0", "None"):
             return []
         out = []
-        for grp in (data.get("list") or []):
+        for grp in self._k4_rows(data):
             for f in (grp.get("fileList") or []):
                 out.append({"file_name": f.get("fileName") or f.get("fileId"),
                             "fid": f.get("fileId"), "size": f.get("fileSize"),
@@ -4519,26 +4519,44 @@ class Spider(PanSpider):
                 continue
         return {}
 
+    @staticmethod
+    def _k4_rows(data):
+        """兼容 CMS 把列表放在顶层 list 或 data.list 的两种响应结构。"""
+        if not isinstance(data, dict):
+            return []
+        containers = [data]
+        payload = data.get("data")
+        if isinstance(payload, dict):
+            containers.append(payload)
+        for container in containers:
+            for key in ("list", "rows", "items"):
+                rows = container.get(key)
+                if isinstance(rows, list):
+                    return rows
+        if isinstance(payload, list):
+            return payload
+        return []
+
     def _k4_classes(self):
         ts, cached = self._k4_cls_cache
         if cached and time.time() - ts < 21600:
             return cached
         data = self._k4_api("nav", {"token": ""})
         out, seen = [], set()
-        for it in data.get("list") or []:
+        for it in self._k4_rows(data):
             if not isinstance(it, dict):
                 continue
-            tid = str(it.get("type_id", "")).strip()
-            name = str(it.get("type_name", "")).strip()
+            tid = str(it.get("type_id", it.get("typeId", it.get("id", "")))).strip()
+            name = str(it.get("type_name", it.get("typeName", it.get("name", "")))).strip()
             if not tid or not name or tid in seen:
                 continue
-            if len(name) <= 2 and re.match(r"^[\u2460-\u2473\s]+$", name):
+            if len(name) <= 2 and re.match(r"^[\\u2460-\\u2473\\s]+$", name):
                 continue
             if any(w in name for w in K4_DROP_WORDS):
                 continue
             seen.add(tid)
             out.append((tid, name))
-        out = out[:30] or [("1", "最新电影")]
+        out = out[:30]
         self._k4_cls_cache = (time.time(), out)
         return out
 
@@ -4560,7 +4578,7 @@ class Spider(PanSpider):
         out = []
         try:
             data = self._k4_api("video", {"tid": "1", "pg": "1", "limit": "30"})
-            out = [self._k4_vod(x) for x in (data.get("list") or []) if isinstance(x, dict)]
+            out = [self._k4_vod(x) for x in self._k4_rows(data) if isinstance(x, dict)]
         except Exception:
             pass
         return {"list": out}
@@ -4574,7 +4592,7 @@ class Spider(PanSpider):
         except (TypeError, ValueError):
             page = 1
         data = self._k4_api("video", {"tid": t[3:] or "1", "pg": str(page), "limit": "18"})
-        lst = [self._k4_vod(x) for x in (data.get("list") or []) if isinstance(x, dict)]
+        lst = [self._k4_vod(x) for x in self._k4_rows(data) if isinstance(x, dict)]
         return {"list": lst, "page": page,
                 "pagecount": int(data.get("pagecount") or 9999),
                 "limit": int(data.get("limit") or 18),
@@ -4584,7 +4602,7 @@ class Spider(PanSpider):
         out = []
         try:                                  # 影探：命中快，排前面
             data = self._k4_api("search", {"text": str(key or ""), "pg": str(pg or 1)})
-            out += [self._k4_vod(x) for x in (data.get("list") or []) if isinstance(x, dict)]
+            out += [self._k4_vod(x) for x in self._k4_rows(data) if isinstance(x, dict)]
         except Exception:
             pass
         try:                                  # 网盘：多站聚合，慢但资源全
@@ -4792,7 +4810,7 @@ class Spider(PanSpider):
             data = self._k4_api("search", {"text": name, "pg": "1"})
         except Exception:
             return []
-        for it in data.get("list") or []:
+        for it in self._k4_rows(data):
             if not isinstance(it, dict):
                 continue
             if not self._name_like(name, str(it.get("vod_name") or "")):
