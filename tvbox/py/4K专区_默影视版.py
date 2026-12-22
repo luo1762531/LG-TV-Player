@@ -4551,7 +4551,9 @@ class Spider(PanSpider):
 
     def _k4_classes(self):
         ts, cached = self._k4_cls_cache
-        if cached and time.time() - ts < 21600:
+        # 成功分类缓存6小时；空结果短缓存60秒，避免接口故障时每次进分类都卡住重试。
+        ttl = 21600 if cached else 60
+        if time.time() - ts < ttl:
             return cached
         data = self._k4_api("nav", {"token": ""})
         out, seen = [], set()
@@ -4575,8 +4577,11 @@ class Spider(PanSpider):
     @staticmethod
     def _k4_vod(it):
         vid = it.get("vod_id", it.get("id", it.get("video_id", "")))
-        return {"vod_id": K4_PREFIX + str(vid or ""),
-                "vod_name": it.get("vod_name", it.get("name", it.get("title", ""))),
+        if vid is None or not str(vid).strip():
+            return None
+        name = it.get("vod_name", it.get("name", it.get("title", "")))
+        return {"vod_id": K4_PREFIX + str(vid).strip(),
+                "vod_name": str(name or "未命名影片").strip(),
                 "vod_pic": it.get("vod_pic", it.get("pic", it.get("cover", ""))),
                 "vod_remarks": it.get("vod_remarks", it.get("remarks", it.get("note", "")))}
 
@@ -4591,7 +4596,7 @@ class Spider(PanSpider):
         out = []
         try:
             data = self._k4_api("video", {"tid": "1", "pg": "1", "limit": "30"})
-            out = [self._k4_vod(x) for x in self._k4_rows(data) if isinstance(x, dict)]
+            out = [v for x in self._k4_rows(data) if isinstance(x, dict) for v in [self._k4_vod(x)] if v]
         except Exception:
             pass
         return {"list": out}
@@ -4605,11 +4610,16 @@ class Spider(PanSpider):
         except (TypeError, ValueError):
             page = 1
         data = self._k4_api("video", {"tid": t[3:] or "1", "pg": str(page), "limit": "18"})
-        lst = [self._k4_vod(x) for x in self._k4_rows(data) if isinstance(x, dict)]
+        lst = [v for x in self._k4_rows(data) if isinstance(x, dict) for v in [self._k4_vod(x)] if v]
+        def safe_int(value, default):
+            try:
+                return int(value)
+            except (TypeError, ValueError, OverflowError):
+                return default
         return {"list": lst, "page": page,
-                "pagecount": int(self._k4_value(data, "pagecount", 9999) or 9999),
-                "limit": int(self._k4_value(data, "limit", 18) or 18),
-                "total": int(self._k4_value(data, "total", 0) or 0)}
+                "pagecount": safe_int(self._k4_value(data, "pagecount", 9999), 9999),
+                "limit": safe_int(self._k4_value(data, "limit", 18), 18),
+                "total": safe_int(self._k4_value(data, "total", 0), 0)}
 
     def searchContent(self, key, quick, pg="1"):
         out = []
