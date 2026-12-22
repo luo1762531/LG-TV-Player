@@ -469,8 +469,9 @@ class LG4KZone {
     if (!match) return null;
     const shareId = match[1], uuid = savedUuid || this.feijiUuid();
     const pwdMatch = url.match(/[?&](?:pwd|password|passcode)=([^&#]+)/i);
-    let code = "";
-    try { code = pwdMatch ? decodeURIComponent(pwdMatch[1].replace(/\+/g,"%20")) : ""; } catch (_) {}
+    // Keep the raw code if a provider returns malformed percent-encoding.
+    let code = pwdMatch ? pwdMatch[1].replace(/\+/g," ") : "";
+    try { code = decodeURIComponent(code); } catch (_) {}
     const common = {devType:6,devModel:"Chrome",uuid,extra:2,timestamp:this.feijiEncryptHex(String(Date.now())),shareId,type:0,offset:1,limit:110,referer:""};
     if (code) common.code = code;
     const browserHeaders = {
