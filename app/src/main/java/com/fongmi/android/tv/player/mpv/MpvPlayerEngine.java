@@ -5,7 +5,8 @@ import android.net.Uri;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.media3.common.C;
-import androidx.media3.common.DecoderMode;
+import com.fongmi.android.tv.player.contract.DecoderMode;
+
 import androidx.media3.common.DiscMenuController;
 import androidx.media3.common.DolbyVisionOutputPolicy;
 import androidx.media3.common.Format;
@@ -373,13 +374,13 @@ public class MpvPlayerEngine implements PlayerEngine, Player.Listener {
     @Nullable
     public DecoderMode getDecoderMode(@C.TrackType int trackType) {
         if (trackType != C.TRACK_TYPE_VIDEO) return null;
-        return player.getVideoDecoderMode().toCommonDecoderMode();
+        return DecoderMode.valueOf(player.getVideoDecoderMode().name());
     }
 
     @Override
     public void setDecoderMode(@C.TrackType int trackType, DecoderMode mode) {
         if (!getSupportedDecoderModes(trackType).contains(mode)) return;
-        player.setVideoDecoderMode(MpvDecoderMode.fromCommonDecoderMode(mode));
+        player.setVideoDecoderMode(MpvDecoderMode.valueOf(mode.name()));
     }
 
     @Override

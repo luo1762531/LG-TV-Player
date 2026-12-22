@@ -3,7 +3,8 @@ package com.fongmi.android.tv.ui.dialog;
 import android.view.View;
 
 import androidx.media3.common.C;
-import androidx.media3.common.DecoderMode;
+import com.fongmi.android.tv.player.contract.DecoderMode;
+
 
 import com.fongmi.android.tv.R;
 import com.fongmi.android.tv.databinding.DialogDecoderModeBinding;

@@ -7,7 +7,8 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.media3.common.C;
-import androidx.media3.common.DecoderMode;
+import com.fongmi.android.tv.player.contract.DecoderMode;
+
 import androidx.media3.common.DolbyVisionOutputPolicy;
 import androidx.media3.common.DiscMenuController;
 import androidx.media3.common.DiscMenuState;

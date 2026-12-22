@@ -6,7 +6,8 @@ import static androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
 
 import androidx.annotation.Nullable;
 import androidx.media3.common.C;
-import androidx.media3.common.DecoderMode;
+import com.fongmi.android.tv.player.contract.DecoderMode;
+
 
 import com.github.catvod.utils.Prefers;
 import com.github.catvod.utils.RuntimeModule;
