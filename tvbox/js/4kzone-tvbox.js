@@ -138,18 +138,33 @@ class LG4KZone {
 
   async api(path, params = {}) {
     const query = encodeQuery(params);
+    const attempts = [];
     for (const host of CMS_HOSTS) {
       try {
         const response = await req(host + "/api.php/app/" + path + "?" + query, {
           headers: API_HEADERS, timeout: 7000, callTimeout: 9000
         });
-        if (response.error || Number(response.code) !== 200) continue;
-        const data = JSON.parse(text(response.content));
-        if (!data || typeof data !== "object") continue;
-        if (data.code != null && !["0","1","200","success","SUCCESS"].includes(String(data.code))) continue;
+        const status = Number(response && response.code);
+        if (!response || response.error || status !== 200) {
+          attempts.push(host + ":HTTP " + (Number.isFinite(status) ? status : "失败"));
+          continue;
+        }
+        const body = text(response.content);
+        let data;
+        try { data = JSON.parse(body); }
+        catch (_) { attempts.push(host + ":响应不是JSON"); continue; }
+        if (!data || typeof data !== "object") { attempts.push(host + ":响应结构无效"); continue; }
+        if (data.code != null && !["0","1","200","success","SUCCESS"].includes(String(data.code))) {
+          attempts.push(host + ":业务码 " + text(data.code));
+          continue;
+        }
+        this.lastApiDebug = path + " 成功；顶层字段：" + Object.keys(data).slice(0,16).join(",");
         return data;
-      } catch (_) {}
+      } catch (error) {
+        attempts.push(host + ":请求异常");
+      }
     }
+    this.lastApiDebug = path + " 请求失败；" + attempts.join("；");
     return {};
   }
 
@@ -862,6 +877,9 @@ class LG4KZone {
       if (!groups.some(g => g[0] === line)) groups.push([line,eps]);
       if (groups.length >= 8) break;
     }
+    this.lastMetaDebug = "影片字段：" + Object.keys(item).slice(0,24).join(",") +
+      "；识别播放字段：" + candidateKeys.filter(key => item[key] != null).join(",") +
+      "；候选线路数：" + sources.length + "；有效线路数：" + groups.length;
     return {vod,groups};
   }
 
@@ -873,8 +891,14 @@ class LG4KZone {
     const cached = this.detailCache.get(cacheKey);
     if (cached && Date.now() - cached.time < 300000) return {list:[cached.vod]};
     if (cached) this.detailCache.delete(cacheKey);
+    this.lastApiDebug = "尚未请求";
+    this.lastMetaDebug = "";
     const result = await this.meta(rawId);
-    if (!result) return {list:[]};
+    if (!result) return {list:[{
+      vod_id:PREFIX+rawId, vod_name:"4K详情诊断", vod_pic:"",
+      vod_remarks:"详情数据未识别",
+      vod_content:"请求影片ID：" + rawId + "\n" + (this.lastApiDebug || "接口没有返回有效数据")
+    }]};
     const vod = result.vod;
     const groups = result.groups;
     if (groups.length) {
@@ -883,7 +907,8 @@ class LG4KZone {
     } else {
       vod.vod_play_from = "";
       vod.vod_play_url = "";
-      vod.vod_content = text(vod.vod_content) + " 暂无可用的4K直连线路。";
+      vod.vod_content = text(vod.vod_content) + "\n【4K诊断】" +
+        (this.lastApiDebug || "") + "\n" + (this.lastMetaDebug || "未识别影片对象或播放字段");
     }
     this.detailCache.set(cacheKey,{time:Date.now(),vod});
     pruneCache(this.detailCache,200);
