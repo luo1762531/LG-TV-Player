@@ -32,7 +32,7 @@ function decode4k(body) {
   if (rest.length <= 16) return "";
   const key = rest.slice(0,16);
   try {
-    const plain = aesX("CBC", false, rest.slice(16), true, key, key, false);
+    const plain = aesX("AES/CBC", false, rest.slice(16), true, key, key, false);
     const out = text(plain);
     return out.startsWith("http") ? out : "";
   } catch (_) { return ""; }
