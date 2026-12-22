@@ -5067,29 +5067,56 @@ class Spider(PanSpider):
         text = str(body or "").strip().replace("\\/", "/")
         if not text:
             return ""
-        if text.startswith("{"):
+
+        if text.startswith(("{", "[")):
             try:
-                obj = json.loads(text)
-                data = obj.get("data")
-                if isinstance(data, str) and data.strip().startswith("{"):
-                    data = json.loads(data)
-                direct_data = data.strip() if isinstance(data, str) else ""
-                if not isinstance(data, dict):
-                    data = {}
-                code = obj.get("code")
-                if code is not None and str(code) not in ("0", "1", "200", "success", "SUCCESS"):
+                root = json.loads(text)
+                if isinstance(root, dict):
+                    code = root.get("code")
+                    if code is not None and str(code) not in ("0", "1", "200", "success", "SUCCESS"):
+                        return ""
+
+                def find_url(value, depth=0):
+                    if depth > 5 or value is None:
+                        return ""
+                    if isinstance(value, str):
+                        candidate = value.strip().replace("&amp;", "&").replace("&#38;", "&")
+                        if candidate.startswith(("http://", "https://")):
+                            return candidate
+                        if candidate.startswith(("{", "[")):
+                            try:
+                                return find_url(json.loads(candidate), depth + 1)
+                            except Exception:
+                                return ""
+                        return ""
+                    if isinstance(value, list):
+                        for child in value:
+                            found = find_url(child, depth + 1)
+                            if found:
+                                return found
+                        return ""
+                    if isinstance(value, dict):
+                        priority = ("url", "playUrl", "play_url", "link", "src",
+                                    "data", "result", "info", "video", "content")
+                        for key in priority:
+                            if key in value:
+                                found = find_url(value.get(key), depth + 1)
+                                if found:
+                                    return found
+                        for key, child in value.items():
+                            if key not in priority:
+                                found = find_url(child, depth + 1)
+                                if found:
+                                    return found
                     return ""
-                text = str(obj.get("url") or obj.get("playUrl") or obj.get("play_url") or
-                           obj.get("link") or obj.get("src") or
-                           (direct_data if direct_data.startswith(("http://", "https://")) else "") or
-                           data.get("url") or data.get("playUrl") or data.get("play_url") or
-                           data.get("link") or data.get("src") or "").strip()
+
+                text = find_url(root)
             except Exception:
                 return ""
         text = text.replace("&amp;", "&").replace("&#38;", "&")
         if not text.startswith(("http://", "https://")):
-            match = (re.search(r"https?://[^\s\"'<>]+(?:m3u8|mp4|mkv)(?:\?[^\s\"'<>]*)?", text, re.I) or
-                     re.search(r"<(?:source|video)[^>]+src=['\"]([^'\"]+)", text, re.I))
+            match = (re.search(r"https?://[^\\s\\\"'<>]+(?:m3u8|mp4|mkv)(?:\\?[^\\s\\\"'<>]*)?", text, re.I) or
+                     re.search(r"<(?:source|video)[^>]+src=['\\"]([^'\\"]+)", text, re.I))
             text = (match.group(1) if match and match.lastindex else match.group(0)) if match else ""
         if not text.startswith(("http://", "https://")):
             return ""
