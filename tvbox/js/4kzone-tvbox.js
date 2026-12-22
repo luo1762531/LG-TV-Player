@@ -82,7 +82,7 @@ function encodeQuery(obj) {
   return Object.keys(obj).map(k => encodeURIComponent(k)+"="+encodeURIComponent(text(obj[k]))).join("&");
 }
 function decode4k(body) {
-  let value = text(body).replace(/\\\\\//g, "/");
+  let value = text(body).replace(/\\\//g, "/");
   if (value.startsWith("{")) {
     try {
       const o = JSON.parse(value);
@@ -90,12 +90,12 @@ function decode4k(body) {
       value = text(o.url || o.playUrl || o.play_url || o.link || d.url || d.playUrl || d.play_url || d.link);
     } catch (_) { return ""; }
   }
-  if (!/^https?:\\/\\//i.test(value)) {
-    const match = value.match(/https?:\\/\\/[^\\s"'<>]+(?:m3u8|mp4|mkv)(?:\\?[^\\s"'<>]*)?/i) ||
+  if (!/^https?:\/\//i.test(value)) {
+    const match = value.match(/https?:\/\/[^\s"'<>]+(?:m3u8|mp4|mkv)(?:\?[^\s"'<>]*)?/i) ||
       value.match(/<source[^>]+src=['"]([^'"]+)/i) || value.match(/<video[^>]+src=['"]([^'"]+)/i);
     value = match ? text(match[1] || match[0]) : "";
   }
-  if (!/^https?:\\/\\//i.test(value)) return "";
+  if (!/^https?:\/\//i.test(value)) {
   const marker = "https://baidu.con/";
   if (!value.startsWith(marker)) return value;
   const rest = value.slice(marker.length);
