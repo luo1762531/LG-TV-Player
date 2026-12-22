@@ -223,8 +223,10 @@ class LG4KZone {
 \n  async searchContent(key, quick, pg = "1") {
     const page = String(pg || "1");
     const data = await this.api("search", {text:text(key), pg:page});
+    const cms = (data.list || []).filter(x => x && typeof x === "object").map(x => this.card(x));
+    const pans = await this.panSearch(key, page);
     return {
-      list:(data.list || []).filter(x => x && typeof x === "object").map(x => this.card(x)),
+      list:cms.concat(pans),
       page:Number(page) || 1, pagecount:Number(data.pagecount || 9999),
       limit:Number(data.limit || 18), total:Number(data.total || 0)
     };
@@ -290,6 +292,12 @@ class LG4KZone {
 
   async playerContent(flag, id, vipFlags) {
     const playId = text(id);
+    if (playId.startsWith(PAN_PREFIX)) {
+      const detail = this.panDetail(playId);
+      const vod = (detail.list || [])[0];
+      const url = vod && vod.vod_play_url ? vod.vod_play_url.split("$").slice(1).join("$") : "";
+      return url ? {parse:1,url} : {parse:0,url:"",msg:"网盘分享链接无效"};
+    }
     if (!playId.startsWith(PREFIX)) return {parse:0,url:playId};
     const raw = playId.slice(PREFIX.length);
     const cached = this.playCache.get(raw);
