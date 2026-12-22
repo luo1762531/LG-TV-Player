@@ -811,7 +811,32 @@ class LG4KZone {
     };
     const candidateKeys = ["vod_url_with_player","vodUrlWithPlayer","player_list","playerList","players",
       "vod_play_url","play_url","playUrl","urls","sources","play","vod_play","play_data"];
-    for (const key of candidateKeys) if (item[key] != null) addSource(key, item[key]);
+    const seenNodes = new Set();
+    const collectCandidates = (node, depth = 0) => {
+      if (depth > 9 || node == null) return;
+      if (typeof node === "string") {
+        const raw = node.trim();
+        if (/^[\\[{]/.test(raw)) {
+          try { collectCandidates(JSON.parse(raw), depth + 1); } catch (_) {}
+        }
+        return;
+      }
+      if (typeof node !== "object" || seenNodes.has(node)) return;
+      seenNodes.add(node);
+      if (Array.isArray(node)) {
+        for (const child of node) collectCandidates(child, depth + 1);
+        return;
+      }
+      for (const key of candidateKeys) {
+        if (node[key] != null) addSource(key, node[key]);
+      }
+      // Some CMS versions wrap the VOD record in info/result/vod objects;
+      // inspect nested records for known playback fields, but never treat
+      // arbitrary cover/poster URLs as playback sources.
+      for (const child of Object.values(node)) collectCandidates(child, depth + 1);
+    };
+    collectCandidates(item);
+    if (!sources.length) collectCandidates(data);
     if (!sources.length) {
       const fromValue = text(item.vod_play_from || item.play_from || item.from || item.source);
       const urlValue = text(item.vod_play_url || item.play_url || item.playUrl || item.urls);
