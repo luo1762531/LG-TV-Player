@@ -723,6 +723,25 @@ class LG4KZone {
     // responses wrap play fields under data/result while the outer object
     // only contains vod_id and vod_name; returning that wrapper loses all lines.
     const findItem = (root) => {
+      // Match the CMS response contract used by the Python adapter first:
+      // video_detail.data (object/list), then video_detail.list[0].
+      // Only fall back to a recursive scan when those documented containers
+      // are absent, so a nested player-map object cannot replace the VOD item.
+      const parseContainer = value => {
+        if (typeof value === "string") {
+          try { return JSON.parse(value); } catch (_) { return value; }
+        }
+        return value;
+      };
+      let preferred = parseContainer(root && root.data);
+      if (Array.isArray(preferred)) preferred = preferred.find(object) || null;
+      if (object(preferred)) return preferred;
+      const rows = parseContainer(root && root.list);
+      if (Array.isArray(rows)) {
+        const row = rows.find(object);
+        if (row) return row;
+      }
+
       let best = null, bestScore = -1;
       const seen = new Set();
       const walk = (value, depth = 0) => {
@@ -742,8 +761,13 @@ class LG4KZone {
         }
         let score = 0;
         for (const key of Object.keys(value)) {
-          if (playKeys.includes(key)) score += 12;
-          else if (/play|player|source|url|线路|播放/i.test(key)) score += 3;
+          if (playKeys.includes(key)) {
+            score += 8;
+            const candidate = value[key];
+            if (candidate != null && text(candidate) !== "" &&
+                !(Array.isArray(candidate) && !candidate.length) &&
+                !(object(candidate) && !Object.keys(candidate).length)) score += 16;
+          } else if (/play|player|source|url|线路|播放/i.test(key)) score += 2;
         }
         if (value.vod_id != null || value.id != null) score += 2;
         if (value.vod_name != null || value.title != null || value.name != null) score += 2;
