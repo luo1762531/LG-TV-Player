@@ -15,7 +15,7 @@
       "key": "k4zone",
       "name": "4K专区",
       "type": 3,
-      "api": "../py/4K专区_默影视版.py",
+      "api": "https://raw.githubusercontent.com/luo1762531/GL/main/src/gulu4k.js",
       "group": "4K",
       "searchable": 1,
       "quickSearch": 1,
