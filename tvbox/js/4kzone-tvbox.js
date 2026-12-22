@@ -716,27 +716,47 @@ class LG4KZone {
 
   async meta(id) {
     const data = await this.api("video_detail", {id:text(id)});
-    const item = data.data;
+    let item = data.data;
+    if (Array.isArray(item)) item = item.find(x => x && typeof x === "object");
+    if (!item || typeof item !== "object") item = (data.list || []).find(x => x && typeof x === "object");
     if (!item || typeof item !== "object") return null;
     const vod = {...item};
     delete vod.vod_url_with_player;
     const sources = [];
-    let players = item.vod_url_with_player || item.vodUrlWithPlayer || item.player_list || item.players;
-    if (typeof players === "string") {
-      try { players = JSON.parse(players); } catch (_) { players = []; }
-    }
-    if (isPlainObject(players)) players = Object.values(players);
-    if (Array.isArray(players)) {
-      for (const p of players) {
-        if (!p || typeof p !== "object") continue;
-        const sourceUrl = p.url || p.play_url || p.playUrl || p.link || p.src;
-        if (sourceUrl) sources.push([text(p.name || p.code || p.from || "4K线路"), text(sourceUrl)]);
+    const addSource = (label, value, depth = 0) => {
+      if (depth > 5 || value == null) return;
+      if (typeof value === "string") {
+        const raw = value.trim();
+        if (!raw) return;
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") { addSource(label, parsed, depth + 1); return; }
+        } catch (_) {}
+        if (raw.includes("://") && (raw.includes("$") || /^https?:\\/\\//i.test(raw)))
+          sources.push([text(label || "4K线路"), raw]);
+        return;
       }
-    }
+      if (Array.isArray(value)) {
+        value.forEach((child,index) => addSource(label || ("线路"+(index+1)), child, depth + 1));
+        return;
+      }
+      if (isPlainObject(value)) {
+        const sourceUrl = value.url || value.play_url || value.playUrl || value.link || value.src || value.vod_url;
+        if (sourceUrl) {
+          addSource(value.name || value.code || value.from || label || "4K线路", sourceUrl, depth + 1);
+          return;
+        }
+        for (const [key,child] of Object.entries(value)) addSource(label || key, child, depth + 1);
+      }
+    };
+    const players = item.vod_url_with_player || item.vodUrlWithPlayer || item.player_list || item.players;
+    addSource("4K线路", players);
     if (!sources.length) {
-      const froms = text(vod.vod_play_from || vod.play_from || vod.from).split("$$");
-      const groups = text(vod.vod_play_url || vod.play_url || vod.urls).split("$$");
-      groups.forEach((g,i) => sources.push([froms[i] || "线路"+(i+1),g]));
+      const fromValue = text(vod.vod_play_from || vod.play_from || vod.from);
+      const urlValue = text(vod.vod_play_url || vod.play_url || vod.urls);
+      const splitGroups = value => value.includes("$$") ? value.split("$$") : value.includes("$") ? value.split("$") : (value ? [value] : []);
+      const froms = splitGroups(fromValue), groups = splitGroups(urlValue);
+      groups.forEach((group,index) => sources.push([text(froms[index] || ("线路"+(index+1))).replace(/^[$ ]+|[$ ]+$/g,""),group.replace(/^[$ ]+|[$ ]+$/g,"")]));
     }
     const groups = [];
     for (const [label, raw] of sources) {
