@@ -4893,10 +4893,13 @@ class Spider(PanSpider):
             group_text = str(group or "").strip()
             pairs = ([p for p in group_text.split("#") if "$" in p] if "$" in group_text else
                      ([str(name).strip() + "$" + group_text] if group_text.startswith(("http://", "https://")) else []))
-            eps = []
+            eps, seen_episode_urls = [], set()
             for pair in pairs:
                 ep_name, ep_url = pair.split("$", 1)
                 ep_url = ep_url.strip()
+                if ep_url in seen_episode_urls:
+                    continue
+                seen_episode_urls.add(ep_url)
                 try:
                     parsed_ep = urlsplit(ep_url)
                     _ = parsed_ep.port
@@ -4924,13 +4927,15 @@ class Spider(PanSpider):
             data = self._k4_api("search", {"text": name, "pg": "1"})
         except Exception:
             return []
+        seen_ids = set()
         for it in self._k4_rows(data):
             if not isinstance(it, dict):
                 continue
             item_name = it.get("vod_name", it.get("name", it.get("title", "")))
-            item_id = it.get("vod_id", it.get("id", it.get("video_id", "")))
-            if not item_id or not self._name_like(name, str(item_name or "")):
+            item_id = str(it.get("vod_id", it.get("id", it.get("video_id", ""))) or "").strip()
+            if not item_id or item_id in seen_ids or not self._name_like(name, str(item_name or "")):
                 continue
+            seen_ids.add(item_id)
             _, groups = self._k4_meta(str(item_id))
             if groups:
                 return groups[:2]
