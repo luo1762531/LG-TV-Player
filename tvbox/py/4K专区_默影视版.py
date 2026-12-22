@@ -4729,8 +4729,8 @@ class Spider(PanSpider):
             from_value = str(vod.get("vod_play_from") or vod.get("play_from") or vod.get("from") or "")
             url_value = str(vod.get("vod_play_url") or vod.get("play_url") or vod.get("urls") or "")
             def split_groups(value):
-                if "$$" in value:
-                    return value.split("$$")
+                if "$" + "$" + "$" in value:
+                    return value.split("$" + "$" + "$")
                 if "$" in value:
                     return value.split("$")
                 return [value] if value else []
