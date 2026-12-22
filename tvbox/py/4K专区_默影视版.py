@@ -4533,7 +4533,9 @@ class Spider(PanSpider):
         while queue:
             current, depth = queue.pop(0)
             if isinstance(current, list):
-                return current
+                if current:
+                    return current
+                continue
             if not isinstance(current, dict) or id(current) in seen or depth > 4:
                 continue
             seen.add(id(current))
@@ -4805,7 +4807,9 @@ class Spider(PanSpider):
             return None, []
         vod = {k: v for k, v in item.items() if k not in ("vod_url_with_player", "vodUrlWithPlayer")}
         vod_id = item.get("vod_id", item.get("id", item.get("video_id", vid)))
-        vod["vod_id"] = K4_PREFIX + str(vod_id or vid)
+        vod_id = str(vod_id or vid).strip()
+        # 搜索/详情接口有时已经返回内部路由前缀；避免生成 k4:k4:... 双前缀。
+        vod["vod_id"] = vod_id if vod_id.startswith(K4_PREFIX) else K4_PREFIX + vod_id
         vod["vod_name"] = str(item.get("vod_name", item.get("name", item.get("title", ""))) or "未命名影片").strip()
         vod["vod_pic"] = item.get("vod_pic", item.get("pic", item.get("cover", "")))
         vod["vod_remarks"] = item.get("vod_remarks", item.get("remarks", item.get("note", "")))
