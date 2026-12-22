@@ -220,7 +220,7 @@ class LG4KZone {
       vod_play_url:"打开分享链接$" + url
     }]};
   }
-\n  async searchContent(key, quick, pg = "1") {
+  async searchContent(key, quick, pg = "1") {
     const page = String(pg || "1");
     const data = await this.api("search", {text:text(key), pg:page});
     const cms = (data.list || []).filter(x => x && typeof x === "object").map(x => this.card(x));
