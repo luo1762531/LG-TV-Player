@@ -296,7 +296,7 @@ class LG4KZone {
       const puid=(html.match(/['\"]puid['\"]\s*:\s*['\"]([^'\"]*)['\"]/i)||[])[1]||"";
       const tv=(html.match(/['\"]t['\"]\s*:\s*(\w+)/)||[])[1]||"";
       const kv=(html.match(/['\"]k['\"]\s*:\s*(\w+)/)||[])[1]||"";
-      const pwdMatch=url.match(/[?&]pwd=([A-Za-z0-9]+)/i), pwd=pwdMatch?pwdMatch[1]:"";
+      const pwdMatch=url.match(/[?&](?:pwd|password|passcode)=([^&#]+)/i), pwd=pwdMatch?decodeURIComponent(pwdMatch[1].replace(/\+/g,"%20")):"";
       if(!fid||!pwd) return null;
       const data=await this.lanzouForm(host+"/filemoreajax.php?file="+fid,{lx:2,fid,uid,puid,pg:1,rep:0,t:vars[tv]||"",k:vars[kv]||"",up:1,ls:1,pwd},sharePage,cookie);
       if(!data||!["1","6"].includes(String(data.zt))) return null;
@@ -392,7 +392,7 @@ class LG4KZone {
     const match = url.match(/yun\.139\.com\/shareweb\/#?\/?w?\/i\/([A-Za-z0-9]+)/i);
     if (!match) return null;
     const linkId = match[1];
-    const pwdMatch = url.match(/[?&]pwd=([A-Za-z0-9]+)/i);
+    const pwdMatch = url.match(/[?&](?:pwd|password|passcode)=([^&#]+)/i);
     const passwd = pwdMatch ? pwdMatch[1] : "";
     const files = [], frontier = [""];
     let current = frontier;
