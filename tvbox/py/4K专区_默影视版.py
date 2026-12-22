@@ -4486,6 +4486,8 @@ class Spider(PanSpider):
         self._k4_cls_cache = (0, [])
         self._k4_detail_cache = {}
         self._k4_play_cache = {}
+        self._k4_api_debug = "尚未请求"
+        self._k4_meta_debug = "尚未解析"
 
     def getName(self):
         return "4K专区"
@@ -4498,15 +4500,20 @@ class Spider(PanSpider):
                 r = self._k4_sess.get("%s/api.php/app/%s?%s" % (host, path, q),
                                       headers=K4_API_HEADERS, timeout=7)
                 if r.status_code != 200:
+                    self._k4_api_debug = "%s HTTP %s" % (path, r.status_code)
                     continue
                 data = r.json()
                 if not isinstance(data, dict):
+                    self._k4_api_debug = "%s 响应不是JSON对象" % path
                     continue
                 code = data.get("code")
                 if code is not None and str(code) not in ("0", "1", "200", "success", "SUCCESS"):
+                    self._k4_api_debug = "%s 业务码=%s" % (path, code)
                     continue
+                self._k4_api_debug = "%s 请求成功，顶层字段=%s" % (path, ",".join(list(data.keys())[:16]))
                 return data
-            except Exception:
+            except Exception as e:
+                self._k4_api_debug = "%s 异常=%s" % (path, str(e)[:120])
                 continue
         return {}
 
@@ -4626,7 +4633,13 @@ class Spider(PanSpider):
             return {"list": [dict(hit[1])]}
         vod, groups = self._k4_meta(vid)
         if vod is None:
-            return {"list": []}
+            return {"list": [{
+                "vod_id": K4_PREFIX + str(vid),
+                "vod_name": "4K详情诊断",
+                "vod_content": "影片ID=%s\\nAPI诊断：%s\\n影片数据：%s\\n请将本页文字或截图发回。" %
+                               (vid, self._k4_api_debug, self._k4_meta_debug),
+                "vod_play_from": "", "vod_play_url": ""
+            }]}
         name = str(vod.get("vod_name") or "")
         # 影探已有 4K 时网盘只做快速补位（2s 预算）；影探没线路时才多等一会儿
         budget = 1.2 if groups else 1.8
@@ -4654,7 +4667,9 @@ class Spider(PanSpider):
         else:
             vod["vod_play_from"] = ""
             vod["vod_play_url"] = ""
-            vod["vod_content"] = "⚠ 本片暂时没有可播线路：影探没给完整 4K 片源，网盘也没搜到同名资源。"
+            vod["vod_content"] = ("⚠ 本片暂时没有可播线路。\\n【4K诊断】API：%s\\n影片数据：%s\\n"
+                                  "已识别影探线路：%s；网盘补位线路：%s" %
+                                  (self._k4_api_debug, self._k4_meta_debug, len(groups), len(pan_groups)))
         self._k4_detail_cache[ck] = (time.time(), dict(vod), 600 if ranked else 120)
         return {"list": [vod]}
 
@@ -4687,6 +4702,8 @@ class Spider(PanSpider):
             rows = data.get("list") or []
             item = next((x for x in rows if isinstance(x, dict)), None)
         if not isinstance(item, dict):
+            self._k4_meta_debug = "详情响应无影片对象；data类型=%s，顶层字段=%s" % (
+                type(data.get("data")).__name__, ",".join(list(data.keys())[:20]))
             return None, []
         vod = {k: v for k, v in item.items() if k != "vod_url_with_player"}
         sources = []
@@ -4725,6 +4742,10 @@ class Spider(PanSpider):
         players = (item.get("vod_url_with_player") or item.get("vodUrlWithPlayer") or
                    item.get("player_list") or item.get("players"))
         add_source("4K线路", players)
+        self._k4_meta_debug = "影片字段=%s；播放字段=%s；候选源数=%s" % (
+            ",".join(list(item.keys())[:24]),
+            ",".join(k for k in ("vod_url_with_player", "vodUrlWithPlayer", "player_list", "players") if item.get(k)),
+            len(sources))
         if not sources:
             from_value = str(vod.get("vod_play_from") or vod.get("play_from") or vod.get("from") or "")
             url_value = str(vod.get("vod_play_url") or vod.get("play_url") or vod.get("urls") or "")
