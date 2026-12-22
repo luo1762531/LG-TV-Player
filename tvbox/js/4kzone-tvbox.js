@@ -86,10 +86,16 @@ function decode4k(body) {
   if (value.startsWith("{")) {
     try {
       const o = JSON.parse(value);
-      const d = isPlainObject(o.data) ? o.data : {};
-      value = text(o.url || o.playUrl || o.play_url || o.link || d.url || d.playUrl || d.play_url || d.link);
+      let d = o && o.data;
+      if (typeof d === "string" && d.trim().startsWith("{")) d = JSON.parse(d);
+      if (!isPlainObject(d)) d = {};
+      const code = o && o.code;
+      if (code != null && !["0","1","200","success","SUCCESS"].includes(String(code))) return "";
+      value = text(o.url || o.playUrl || o.play_url || o.link || o.src ||
+        d.url || d.playUrl || d.play_url || d.link || d.src);
     } catch (_) { return ""; }
   }
+  value = value.replace(/&amp;/gi, "&").replace(/&#38;/g, "&");
   if (!/^https?:\/\//i.test(value)) {
     const match = value.match(/https?:\/\/[^\s"'<>]+(?:m3u8|mp4|mkv)(?:\?[^\s"'<>]*)?/i) ||
       value.match(/<source[^>]+src=['"]([^'"]+)/i) || value.match(/<video[^>]+src=['"]([^'"]+)/i);
@@ -713,14 +719,21 @@ class LG4KZone {
     const vod = {...item};
     delete vod.vod_url_with_player;
     const sources = [];
-    if (Array.isArray(item.vod_url_with_player)) {
-      for (const p of item.vod_url_with_player) {
-        if (p && p.url) sources.push([text(p.name || p.code || "4K线路"), text(p.url)]);
+    let players = item.vod_url_with_player || item.vodUrlWithPlayer || item.player_list || item.players;
+    if (typeof players === "string") {
+      try { players = JSON.parse(players); } catch (_) { players = []; }
+    }
+    if (isPlainObject(players)) players = Object.values(players);
+    if (Array.isArray(players)) {
+      for (const p of players) {
+        if (!p || typeof p !== "object") continue;
+        const sourceUrl = p.url || p.play_url || p.playUrl || p.link || p.src;
+        if (sourceUrl) sources.push([text(p.name || p.code || p.from || "4K线路"), text(sourceUrl)]);
       }
     }
     if (!sources.length) {
-      const froms = text(vod.vod_play_from).split("$$$");
-      const groups = text(vod.vod_play_url).split("$$$");
+      const froms = text(vod.vod_play_from || vod.play_from || vod.from).split("$$");
+      const groups = text(vod.vod_play_url || vod.play_url || vod.urls).split("$$");
       groups.forEach((g,i) => sources.push([froms[i] || "线路"+(i+1),g]));
     }
     const groups = [];
