@@ -4997,7 +4997,7 @@ class Spider(PanSpider):
         return groups
 
     def _rank_groups(self, groups):
-        """详情页只做快速去重，不在加载时逐条请求播放地址或 Range 探测。"""
+        """详情页快速校验并去重；兼容4K内部路由前缀与网盘原始直链。"""
         if not groups:
             return []
         out, seen = [], set()
@@ -5007,8 +5007,22 @@ class Spider(PanSpider):
             label, eps = group[0], group[1]
             if not isinstance(eps, (list, tuple)):
                 continue
-            valid = [str(ep).strip() for ep in eps
-                     if "$" in str(ep) and str(ep).split("$", 1)[1].strip().startswith(("http://", "https://"))]
+            valid = []
+            for ep in eps:
+                text = str(ep or "").strip()
+                if "$" not in text:
+                    continue
+                play_url = text.split("$", 1)[1].strip()
+                # 4K线路在 _k4_meta 中会加 k4:，由 playerContent 识别后再解包。
+                if play_url.startswith(K4_PREFIX):
+                    play_url = play_url[len(K4_PREFIX):].strip()
+                try:
+                    parsed = urlsplit(play_url)
+                    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+                        continue
+                except Exception:
+                    continue
+                valid.append(text)
             if not valid:
                 continue
             signature = (str(label), tuple(valid[:3]))
