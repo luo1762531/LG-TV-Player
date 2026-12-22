@@ -5007,8 +5007,8 @@ class Spider(PanSpider):
 
     def _k4_resolve(self, raw):
         """并发尝试解析口组合；首个有效云盘直链返回，避免逐个等待超时。"""
-        raw = re.sub(r"(lyyyt(?:v|w)\\.cn/d/file/)[0-9a-fA-F]*([0-9a-fA-F]{32})(?=/|$|\\?)",
-                     r"\\1\\2", raw, count=1)
+        raw = re.sub(r"(lyyyt(?:v|w)\.cn/d/file/)[0-9a-fA-F]*([0-9a-fA-F]{32})(?=/|$|\?)",
+                     r"\1\2", raw, count=1)
         quoted = quote(raw, safe="!'()*")
         try:
             parts = raw.split("/", 3)
