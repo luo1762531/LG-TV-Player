@@ -60,6 +60,22 @@ function getPanPasscode(url) {
 function isPlainObject(value) {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
+function validM3u8Body(value) {
+  return /^\s*#EXTM3U(?:\r?\n|$)/i.test(text(value));
+}
+function withInheritedQuery(child, parent) {
+  try {
+    const resolved = new URL(text(child), text(parent));
+    const source = new URL(text(parent));
+    if (!resolved.search && source.search) resolved.search = source.search;
+    return resolved.toString();
+  } catch (_) { return ""; }
+}
+function pruneCache(cache, maxSize = 200) {
+  if (!(cache instanceof Map) || cache.size <= maxSize) return;
+  const entries = Array.from(cache.entries()).sort((a,b) => (a[1].time || 0) - (b[1].time || 0));
+  for (let i=0;i<entries.length-maxSize;i++) cache.delete(entries[i][0]);
+}
 function is4k(url) { const h = hostOf(url); return !!h && (K4_HOST.test(h) || CLOUD_HOST.test(h)); }
 function b64decode(s) { return atob(s); }
 function encodeQuery(obj) {
@@ -226,20 +242,24 @@ class LG4KZone {
   }
 
   async panRequest(url, options = {}) {
-    try {
-      const response = await req(url, {
-        headers:{...API_HEADERS,...(options.headers || {})},
-        method:options.method || "GET",
-        body:options.body,
-        timeout:options.timeout || 12000,
-        callTimeout:options.callTimeout || 15000
-      });
-      if (!response || response.error || Number(response.code) < 200 || Number(response.code) >= 300) return {};
-      const body = text(response.content);
-      if (!body) return {};
-      const data = JSON.parse(body);
-      return data && typeof data === "object" && !Array.isArray(data) ? data : {};
-    } catch (_) { return {}; }
+    const attempts = Math.max(1, Math.min(2, Number(options.retries) || 2));
+    for (let attempt=0;attempt<attempts;attempt++) {
+      try {
+        const response = await req(url, {
+          headers:{...API_HEADERS,...(options.headers || {})},
+          method:options.method || "GET", body:options.body,
+          timeout:options.timeout || 12000, callTimeout:options.callTimeout || 15000
+        });
+        const code = Number(response && response.code) || 0;
+        if (!response || response.error || code < 200 || code >= 300) {
+          if (attempt+1<attempts && (!code || code>=500)) continue;
+          return {};
+        }
+        const data = JSON.parse(text(response.content));
+        return isPlainObject(data) ? data : {};
+      } catch (_) { if (attempt+1>=attempts) return {}; }
+    }
+    return {};
   }
 
   safeJson(value) { try { return JSON.parse(text(value)); } catch (_) { return null; } }
@@ -361,6 +381,7 @@ class LG4KZone {
       const j=this.safeJson(dl.body); if(j&&j.url){direct=text(j.url);break;}
     }
     if(!direct) return null;
+    if (!isHttpUrl(direct)) return null;
     return {url:direct,header:{"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.39 Chrome/131.0.0.0 Safari/537.39","Referer":host+"/"+item.fid},name:item.name,fid:item.fid,kind:"蓝奏"};
   }
   yidongB64Encode(value) {
@@ -447,25 +468,31 @@ class LG4KZone {
       getContentInfoFromOutLinkReq:{account:"",linkID:linkId,contentId:item.fid}
     });
     const info = data && data.data && data.data.contentInfo;
-    let direct = text(info && (info.presentHURL || info.presentURL || info.presentLURL));
-    if (!direct) return null;
-    const masterUrl = direct;
-    if (direct.includes(".m3u8")) {
+    const candidates = [info && info.presentHURL, info && info.presentURL, info && info.presentLURL].map(text).filter(isHttpUrl);
+    if (!candidates.length) return null;
+    let direct = candidates[0];
+    if (/\.m3u8(?:$|[?#])/i.test(direct)) {
       try {
         const master = await req(direct,{headers:{"User-Agent":"Mozilla/5.0 Firefox/140.0","Referer":"https://yun.139.com/"},timeout:12000,callTimeout:15000});
-        const lines = text(master.content).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-        let best="",area=-1;
-        for(let i=0;i<lines.length;i++) if(lines[i].startsWith("#EXT-X-STREAM-INF")){
-          const m=lines[i].match(/RESOLUTION=(\d+)x(\d+)/i);
-          const size=m?Number(m[1])*Number(m[2]):0;
-          if(lines[i+1] && !lines[i+1].startsWith("#") && size>area){area=size;best=lines[i+1];}
-        }
-        if(best){
-          direct = new URL(best,direct).toString();
-          if(!best.includes("?") && direct.indexOf("?")<0 && masterUrl.includes("?")) direct += "?"+masterUrl.split("?").slice(1).join("?");
+        const playlist = text(master && master.content);
+        if (master && Number(master.code)>=200 && Number(master.code)<300 && validM3u8Body(playlist)) {
+          const lines = playlist.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+          let best="",area=-1;
+          for(let i=0;i<lines.length;i++) if(lines[i].startsWith("#EXT-X-STREAM-INF")){
+            const m=lines[i].match(/RESOLUTION=(\d+)x(\d+)/i);
+            const bandwidth=Number((lines[i].match(/BANDWIDTH=(\d+)/i)||[])[1])||0;
+            const size=m?Number(m[1])*Number(m[2]):bandwidth;
+            const child=lines.slice(i+1).find(x=>x && !x.startsWith("#"));
+            if(child && size>area){area=size;best=child;}
+          }
+          if(best) {
+            const childUrl=withInheritedQuery(best,direct);
+            if(isHttpUrl(childUrl)) direct=childUrl;
+          }
         }
       } catch (_) {}
     }
+    if (!isHttpUrl(direct)) return null;
     return {url:direct,header:{"User-Agent":"Mozilla/5.0 Firefox/140.0","Referer":"https://yun.139.com/"},name:item.name,fid:item.fid,kind:"移动云盘"};
   }
   feijiEncryptHex(value) {
@@ -532,6 +559,7 @@ class LG4KZone {
     for (const key of Object.keys(responseHeaders)) if (key.toLowerCase() === "location") direct = text(responseHeaders[key]);
     if (!direct && redirect && /^https?:\/\//i.test(text(redirect.content))) direct = text(redirect.content);
     if (!direct) return null;
+    if (!isHttpUrl(direct)) return null;
     return {url:direct,header:{"User-Agent":headers["User-Agent"]},name:item.name,fid:item.fid,kind:"小飞机"};
   }
   async resolvePanShare(shareUrl, selectedFid = "", listOnly = false) {
@@ -590,7 +618,7 @@ class LG4KZone {
     });
     const row = Array.isArray(download.data) ? download.data[0] : null;
     const direct = text(row && row.download_url);
-    if (!direct) return null;
+    if (!isHttpUrl(direct)) return null;
     const headers = {"User-Agent":API_HEADERS["User-Agent"],"Accept-Encoding":"identity",
       "Referer":uc ? direct + "\\" : referer};
     return {url:direct,header:headers,name:text(item.file_name),fid,kind:uc ? "UC" : "夸克"};
@@ -721,6 +749,7 @@ class LG4KZone {
       vod.vod_content = text(vod.vod_content) + " 暂无可用的4K直连线路。";
     }
     this.detailCache.set(cacheKey,{time:Date.now(),vod});
+    pruneCache(this.detailCache,200);
     return {list:[vod]};
   }
 
@@ -730,12 +759,15 @@ class LG4KZone {
       let selected = null;
       try { selected = JSON.parse(decodeURIComponent(playId.slice("lgpanfile:".length))); } catch (_) {}
       if (!selected || !selected.url || !selected.fid) return {parse:0,url:"",msg:"网盘文件参数无效"};
-      const resolved = selected.kind === "小飞机" ? await this.resolveFeijiShare(selected.url, selected.fid, false, selected.uuid) : selected.kind === "移动云盘" ? await this.resolveYidongShare(selected.url, selected.fid, false) : selected.kind === "蓝奏" ? await this.resolveLanzouShare(selected.url, selected.fid, false, selected.host, selected.cookie) : await this.resolvePanShare(selected.url, selected.fid);
-      if (resolved && isHttpUrl(resolved.url)) return {parse:0,url:resolved.url,header:resolved.header};
+      try {
+        const resolved = selected.kind === "小飞机" ? await this.resolveFeijiShare(selected.url, selected.fid, false, selected.uuid) : selected.kind === "移动云盘" ? await this.resolveYidongShare(selected.url, selected.fid, false) : selected.kind === "蓝奏" ? await this.resolveLanzouShare(selected.url, selected.fid, false, selected.host, selected.cookie) : await this.resolvePanShare(selected.url, selected.fid);
+        if (resolved && isHttpUrl(resolved.url)) return {parse:0,url:resolved.url,header:resolved.header || {}};
+      } catch (_) {}
       return {parse:0,url:"",msg:"该视频暂时无法获取直链，请稍后重试"};
     }
     if (playId.startsWith(PAN_PREFIX)) {
-      const detail = await this.panDetail(playId);
+      let detail = {list:[]};
+      try { detail = await this.panDetail(playId); } catch (_) {}
       const vod = (detail.list || [])[0];
       const share = vod && vod.vod_play_url ? vod.vod_play_url.split("$").slice(1).join("$") : "";
       if (!share) return {parse:0,url:"",msg:"网盘分享链接无效"};
@@ -764,6 +796,7 @@ class LG4KZone {
     if (!url || url === raw && !CLOUD_HOST.test(h))
       return {parse:0,url:"",msg:"4K线路暂时无法换链，请切换线路或稍后重试"};
     this.playCache.set(raw,{time:Date.now(),url});
+    pruneCache(this.playCache,200);
     return {parse:0,url,header:PLAY_HEADERS};
   }
 
