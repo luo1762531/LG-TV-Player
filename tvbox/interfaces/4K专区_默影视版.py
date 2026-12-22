@@ -3624,7 +3624,18 @@ class PanSpider(Spider):
         return res
 
     def homeVideoContent(self):
-        return {"list": []}
+        # 苹果CMS首页推荐走 index_video，不是分类列表 video。
+        data = self._k4_api("index_video", {"token": ""})
+        out = []
+        for block in data.get("list") or []:
+            if not isinstance(block, dict):
+                continue
+            for item in block.get("vlist") or []:
+                if isinstance(item, dict):
+                    vod = self._k4_vod(item)
+                    if vod.get("vod_id") and vod.get("vod_name"):
+                        out.append(vod)
+        return {"list": out}
 
     # ---------- 分类：UC专站按内容分类并行聚合；聚合模式按站点分发 ----------
     def _uc_fetch_site(self, site, tid, pg, extend):
@@ -4436,11 +4447,11 @@ class PanSpider(Spider):
 import base64 as _b64
 
 K4_CMS_HOSTS = (
+    'http://cms.lyyytv.cn',
     'http://cms-vip.lyyytv.cn',
     'http://lfcms.lyyytv.cn',
     'http://vipcms.lyyytv.cn',
     'http://fkcms.lyyytv.cn',
-    'http://cms.lyyytv.cn',
 )
 K4_PARSE_HOSTS = ('4kzj.lyyytv.cn', 'yjy.lyyytv.cn', 'fys.lyyytv.cn')
 K4_COMBOS = ((0, 10), (1, 12), (0, 9), (1, 9), (2, 16), (0, 8))
@@ -4497,9 +4508,8 @@ class Spider(PanSpider):
                 data = r.json()
                 if not isinstance(data, dict):
                     continue
-                code = data.get("code")
-                if code is not None and str(code) not in ("1", "200"):
-                    continue
+                # 苹果CMS App接口的成功码在不同分支中并不统一；
+                # 只要返回JSON对象就交给具体动作解析，避免把有效列表误判为空。
                 return data
             except Exception:
                 continue
