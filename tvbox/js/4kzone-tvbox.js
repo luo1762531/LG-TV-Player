@@ -754,7 +754,9 @@ class LG4KZone {
     if (!sources.length) {
       const fromValue = text(vod.vod_play_from || vod.play_from || vod.from);
       const urlValue = text(vod.vod_play_url || vod.play_url || vod.urls);
-      const splitGroups = value => value.includes("$" + "$" + "$") ? value.split("$" + "$" + "$") : value.includes("$") ? value.split("$") : (value ? [value] : []);
+      // A single MacCMS play group may contain many episodes separated by # and $.
+      // Only $$ separates independent play sources; splitting on every $ destroys episode pairs.
+      const splitGroups = value => value.includes("$" + "$" + "$") ? value.split("$" + "$" + "$") : (value ? [value] : []);
       const froms = splitGroups(fromValue), groups = splitGroups(urlValue);
       groups.forEach((group,index) => sources.push([text(froms[index] || ("线路"+(index+1))).replace(/^[$ ]+|[$ ]+$/g,""),group.replace(/^[$ ]+|[$ ]+$/g,"")]));
     }
