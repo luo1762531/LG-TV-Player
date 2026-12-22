@@ -254,11 +254,11 @@ class LG4KZone {
     };
     let data = {};
     try {
-      const response = await req("https://api.feijipan.com/ws/recommend/list?"+encodeQuery(common),{method:"POST",body:"{}",headers,timeout:18000,callTimeout:20000});
+      const response = await req("https://api.feijipan.com/ws/recommend/list?"+encodeQuery(common),{method:"POST",headers,timeout:18000,callTimeout:20000});
       if (!response || response.error || Number(response.code) < 200 || Number(response.code) >= 300) return null;
       data = JSON.parse(text(response.content));
     } catch (_) { return null; }
-    if (!data || !["0","None","null",""].includes(String(data.status))) return null;
+    if (!data || !["0","None","null","","undefined"].includes(String(data.status))) return null;
     const files = [];
     for (const group of (data.list || [])) for (const item of (group.fileList || [])) {
       const fid = text(item.fileId);
