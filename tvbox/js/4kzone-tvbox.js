@@ -217,6 +217,125 @@ class LG4KZone {
     } catch (_) { return {}; }
   }
 
+  safeJson(value) { try { return JSON.parse(text(value)); } catch (_) { return null; } }
+
+  async lanzouGet(url, referer = "", cookie = "", noRedirect = false) {
+    const headers = {
+      "User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.39 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.39",
+      "Accept":"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+      "Accept-Language":"zh-CN,zh;q=0.9,en;q=0.8",
+      "Sec-Fetch-Dest":"document", "Sec-Fetch-Mode":"navigate", "Sec-Fetch-Site":"same-origin",
+      "Sec-Fetch-User":"?1", "Upgrade-Insecure-Requests":"1"
+    };
+    if (referer) headers.Referer = referer;
+    if (cookie) headers.Cookie = cookie;
+    let response = {};
+    try { response = await req(url,{headers,redirect:noRedirect?0:1,timeout:18000,callTimeout:20000}); } catch (_) { return {body:"",headers:{},code:0,cookie}; }
+    let body = text(response.content), nextCookie = cookie;
+    for (let attempt=0;attempt<8;attempt++) {
+      const m = body.match(/arg1=['\"]([0-9A-Z]+)['\"]/i);
+      if (!m) break;
+      const box = new Array(m[1].length).fill(0), order = [6,28,34,31,33,18,30,23,9,8,19,38,17,24,0,5,32,21,10,22,25,14,15,3,16,27,13,35,2,29,11,26,4,36,1,39,37,7,20,12];
+      for (let i=0;i<order.length && i<m[1].length;i++) if (order[i]<box.length) box[order[i]]=m[1].charCodeAt(i);
+      const mask = "3000176000856006061501533003690027800375";
+      let value = "";
+      for(let i=0;i<Math.min(box.length,mask.length)-1;i+=2){
+        const pair = String.fromCharCode(box[i],box[i+1]);
+        const n = parseInt(pair,16), x = parseInt(mask.slice(i,i+2),16);
+        if(!Number.isFinite(n)||!Number.isFinite(x)) break;
+        value += (n^x).toString(16).padStart(2,"0");
+      }
+      if(!value) break;
+      nextCookie = "acw_sc__v2="+value;
+      const retryHeaders = {...headers,Cookie:nextCookie};
+      try { response = await req(url,{headers:retryHeaders,redirect:noRedirect?0:1,timeout:18000,callTimeout:20000}); } catch (_) { break; }
+      body = text(response.content);
+    }
+    return {body,headers:response.headers||{},code:Number(response.code)||0,cookie:nextCookie};
+  }
+
+  async lanzouForm(url, data, referer, cookie = "") {
+    const headers = {
+      "User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.39 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.39",
+      "Accept":"application/json, text/javascript, */*; q=0.01",
+      "Content-Type":"application/x-www-form-urlencoded; charset=UTF-8",
+      "X-Requested-With":"XMLHttpRequest", "Origin":new URL(referer).origin, "Referer":referer
+    };
+    if(cookie) headers.Cookie=cookie;
+    const body=Object.keys(data).map(k=>encodeURIComponent(k)+"="+encodeURIComponent(text(data[k]))).join("&");
+    try {
+      const r=await req(url,{method:"POST",headers,body,timeout:18000,callTimeout:20000});
+      if(!r||r.error||Number(r.code)<200||Number(r.code)>=300) return null;
+      return JSON.parse(text(r.content));
+    } catch (_) { return null; }
+  }
+
+  async resolveLanzouShare(shareUrl, selectedFid = "", listOnly = false, savedHost = "", savedCookie = "") {
+    const url=text(shareUrl);
+    const match=url.match(/^(https?:\\/\\/[a-z0-9.-]*lanzou[a-z]*\\.(?:com|net|org|cn))\\/([^/?#]+)/i);
+    if(!match) return null;
+    const host= savedHost || match[1], shareId=match[2], sharePage=host+"/"+shareId;
+    const page=await this.lanzouGet(sharePage,host+"/",savedCookie);
+    let html=page.body, cookie=page.cookie;
+    if(!html || /取消分享|来晚啦/.test(html)) return null;
+    let files=[];
+    if(/filemoreajax\\.php|pwdload|passwddiv/.test(html)){
+      const vars={};
+      for(const m of html.matchAll(/var\\s+(\\w+)\\s*=\\s*['\"]([^'\"]*)['\"]/g)) vars[m[1]]=m[2];
+      const fid=(html.match(/file=(\\d+)/)||[])[1]||"";
+      const uid=(html.match(/['\"]uid['\"]\\s*:\\s*['\"]([^'\"]*)['\"]/i)||[])[1]||"";
+      const puid=(html.match(/['\"]puid['\"]\\s*:\\s*['\"]([^'\"]*)['\"]/i)||[])[1]||"";
+      const tv=(html.match(/['\"]t['\"]\\s*:\\s*(\\w+)/)||[])[1]||"";
+      const kv=(html.match(/['\"]k['\"]\\s*:\\s*(\\w+)/)||[])[1]||"";
+      const pwdMatch=url.match(/[?&]pwd=([A-Za-z0-9]+)/i), pwd=pwdMatch?pwdMatch[1]:"";
+      if(!fid||!pwd) return null;
+      const data=await this.lanzouForm(host+"/filemoreajax.php?file="+fid,{lx:2,fid,uid,puid,pg:1,rep:0,t:vars[tv]||"",k:vars[kv]||"",up:1,ls:1,pwd},sharePage,cookie);
+      if(!data||!["1","6"].includes(String(data.zt))) return null;
+      files=(data.text||[]).map(x=>({fid:text(x.id),name:text(x.name_all||x.id),size:text(x.size),host,shareId,cookie})).filter(x=>x.fid);
+    } else if(/<iframe/i.test(html)){
+      const title=(html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)||[])[1]||shareId;
+      files=[{fid:shareId,name:title.replace(/<[^>]+>/g,"").replace(/\\s*-\\s*蓝奏云.*/,"").trim()||shareId,host,shareId,cookie}];
+    } else {
+      const sub=(html.match(/(?:folderlink|mbxfolder)[^>]+href=['\"]\\/([^'\"]+)/i)||[])[1];
+      if(sub) return null;
+    }
+    if(!files.length) return null;
+    if(listOnly) return {files,kind:"蓝奏",host,cookie};
+    const item=files.find(x=>x.fid===text(selectedFid))||files[0];
+    const first=await this.lanzouGet(host+"/"+item.fid,host+"/",item.cookie);
+    const iframe=(first.body.match(/<iframe[^>]+src=['\"]([^'\"]+)/i)||[])[1];
+    if(!iframe) return null;
+    const iframeUrl=new URL(iframe,host).toString();
+    const frame=await this.lanzouGet(iframeUrl,host+"/"+item.fid,first.cookie);
+    const t=frame.body;
+    const ajax=(t.match(/var\\s+ajaxdata\\s*=\\s*['\"]([^'\"]*)/i)||[])[1]||"";
+    const sign=(t.match(/var\\s+wp_sign\\s*=\\s*['\"]([^'\"]*)/i)||[])[1]||"";
+    const kd=(t.match(/var\\s+kdns\\s*=\\s*(\\d+)/i)||[])[1]||"0";
+    let endpoints=[];
+    for(const m of t.matchAll(/var\\s+domain[12]\\s*=\\s*['\"]([^'\"]+)/gi)) endpoints.push(m[1]);
+    if(!endpoints.length){const p=(t.match(/url\\s*:\\s*['\"](\\/ajaxfiles\\.php\\?file=\\d+)/i)||[])[1];if(p)endpoints.push(host+p);}
+    if(!ajax||!sign||!endpoints.length) return null;
+    let direct="";
+    for(const endpoint of endpoints){
+      const result=await this.lanzouForm(endpoint,{action:"downprocess",websignkey:ajax,signs:ajax,sign,websign:"",kd,ves:1},host+"/"+item.fid,frame.cookie);
+      if(!result||String(result.zt)!=="1"||!result.dom||!result.url) continue;
+      const download=text(result.dom).replace(/\\/$/,"")+"/file/"+text(result.url).replace(/^\\//,"");
+      let dl=await this.lanzouGet(download,host+"/"+item.fid,frame.cookie,true);
+      if(dl.headers){for(const k of Object.keys(dl.headers))if(k.toLowerCase()==="location")direct=text(dl.headers[k]);}
+      if(direct) break;
+      if(/down_r/.test(dl.body)&&/ajax\\.php/.test(dl.body)){
+        const file=(dl.body.match(/['\"]file['\"]\\s*:\\s*['\"]([^'\"]+)/)||[])[1]||"";
+        const sig=(dl.body.match(/['\"]sign['\"]\\s*:\\s*['\"]([^'\"]+)/)||[])[1]||"";
+        const el=(dl.body.match(/down_r\\((\\d+)\\)/)||[])[1]||"2";
+        if(file&&sig){const ajaxUrl=download.split("?")[0].replace(/\\/$/,"")+"/ajax.php";
+          const check=await this.lanzouForm(ajaxUrl,{file,el,sign:sig},download,dl.cookie);
+          if(check&&String(check.zt)==="1"&&check.url){direct=text(check.url);break;}}
+      }
+      const j=this.safeJson(dl.body); if(j&&j.url){direct=text(j.url);break;}
+    }
+    if(!direct) return null;
+    return {url:direct,header:{"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.39 Chrome/131.0.0.0 Safari/537.39","Referer":host+"/"+item.fid},name:item.name,fid:item.fid,kind:"蓝奏"};
+  }
   yidongB64Encode(value) {
     const key = "PVGDwmcvfs1uV3d1";
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
@@ -470,7 +589,14 @@ class LG4KZone {
       }
     }
     if (kind === "蓝奏") {
-      return {list:[{vod_id:id,vod_name:name,vod_pic:"",vod_remarks:"蓝奏云分享",vod_content:"蓝奏云JS挑战及文件列表适配正在完善。",vod_play_from:"蓝奏云分享链接",vod_play_url:"打开分享链接$"+url}]};
+      const listing = await this.resolveLanzouShare(url,"",true);
+      if(listing && listing.files.length){
+        const episodes=listing.files.map((item,index)=>{
+          const playId="lgpanfile:"+encodeURIComponent(JSON.stringify({kind:"蓝奏",url,fid:item.fid,host:item.host,cookie:item.cookie}));
+          return (item.name||("视频"+(index+1)))+"$"+playId;
+        });
+        return {list:[{vod_id:id,vod_name:name,vod_pic:"",vod_remarks:"蓝奏 · "+episodes.length+"个文件",vod_content:"已读取蓝奏云分享目录，选择文件播放。",vod_play_from:"蓝奏云文件",vod_play_url:episodes.join("#")}]};
+      }
     }
     if (kind === "UC" || kind === "夸克") {
       const listing = await this.resolvePanShare(url, "", true);
@@ -565,7 +691,7 @@ class LG4KZone {
       let selected = null;
       try { selected = JSON.parse(decodeURIComponent(playId.slice("lgpanfile:".length))); } catch (_) {}
       if (!selected || !selected.url || !selected.fid) return {parse:0,url:"",msg:"网盘文件参数无效"};
-      const resolved = selected.kind === "小飞机" ? await this.resolveFeijiShare(selected.url, selected.fid, false, selected.uuid) : selected.kind === "移动云盘" ? await this.resolveYidongShare(selected.url, selected.fid, false) : await this.resolvePanShare(selected.url, selected.fid);
+      const resolved = selected.kind === "小飞机" ? await this.resolveFeijiShare(selected.url, selected.fid, false, selected.uuid) : selected.kind === "移动云盘" ? await this.resolveYidongShare(selected.url, selected.fid, false) : selected.kind === "蓝奏" ? await this.resolveLanzouShare(selected.url, selected.fid, false, selected.host, selected.cookie) : await this.resolvePanShare(selected.url, selected.fid);
       if (resolved) return {parse:0,url:resolved.url,header:resolved.header};
       return {parse:0,url:"",msg:"该视频暂时无法获取直链，请稍后重试"};
     }
