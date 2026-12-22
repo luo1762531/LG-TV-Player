@@ -272,31 +272,31 @@ class LG4KZone {
 
   async resolveLanzouShare(shareUrl, selectedFid = "", listOnly = false, savedHost = "", savedCookie = "") {
     const url=text(shareUrl);
-    const match=url.match(/^(https?:\\/\\/[a-z0-9.-]*lanzou[a-z]*\\.(?:com|net|org|cn))\\/([^/?#]+)/i);
+    const match=url.match(/^(https?:\/\/[a-z0-9.-]*lanzou[a-z]*\.(?:com|net|org|cn))\/([^/?#]+)/i);
     if(!match) return null;
     const host= savedHost || match[1], shareId=match[2], sharePage=host+"/"+shareId;
     const page=await this.lanzouGet(sharePage,host+"/",savedCookie);
     let html=page.body, cookie=page.cookie;
     if(!html || /取消分享|来晚啦/.test(html)) return null;
     let files=[];
-    if(/filemoreajax\\.php|pwdload|passwddiv/.test(html)){
+    if(/filemoreajax\.php|pwdload|passwddiv/.test(html)){
       const vars={};
-      for(const m of html.matchAll(/var\\s+(\\w+)\\s*=\\s*['\"]([^'\"]*)['\"]/g)) vars[m[1]]=m[2];
-      const fid=(html.match(/file=(\\d+)/)||[])[1]||"";
-      const uid=(html.match(/['\"]uid['\"]\\s*:\\s*['\"]([^'\"]*)['\"]/i)||[])[1]||"";
-      const puid=(html.match(/['\"]puid['\"]\\s*:\\s*['\"]([^'\"]*)['\"]/i)||[])[1]||"";
-      const tv=(html.match(/['\"]t['\"]\\s*:\\s*(\\w+)/)||[])[1]||"";
-      const kv=(html.match(/['\"]k['\"]\\s*:\\s*(\\w+)/)||[])[1]||"";
+      for(const m of html.matchAll(/var\s+(\w+)\s*=\s*['\"]([^'\"]*)['\"]/g)) vars[m[1]]=m[2];
+      const fid=(html.match(/file=(\d+)/)||[])[1]||"";
+      const uid=(html.match(/['\"]uid['\"]\s*:\s*['\"]([^'\"]*)['\"]/i)||[])[1]||"";
+      const puid=(html.match(/['\"]puid['\"]\s*:\s*['\"]([^'\"]*)['\"]/i)||[])[1]||"";
+      const tv=(html.match(/['\"]t['\"]\s*:\s*(\w+)/)||[])[1]||"";
+      const kv=(html.match(/['\"]k['\"]\s*:\s*(\w+)/)||[])[1]||"";
       const pwdMatch=url.match(/[?&]pwd=([A-Za-z0-9]+)/i), pwd=pwdMatch?pwdMatch[1]:"";
       if(!fid||!pwd) return null;
       const data=await this.lanzouForm(host+"/filemoreajax.php?file="+fid,{lx:2,fid,uid,puid,pg:1,rep:0,t:vars[tv]||"",k:vars[kv]||"",up:1,ls:1,pwd},sharePage,cookie);
       if(!data||!["1","6"].includes(String(data.zt))) return null;
       files=(data.text||[]).map(x=>({fid:text(x.id),name:text(x.name_all||x.id),size:text(x.size),host,shareId,cookie})).filter(x=>x.fid);
     } else if(/<iframe/i.test(html)){
-      const title=(html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)||[])[1]||shareId;
-      files=[{fid:shareId,name:title.replace(/<[^>]+>/g,"").replace(/\\s*-\\s*蓝奏云.*/,"").trim()||shareId,host,shareId,cookie}];
+      const title=(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]||shareId;
+      files=[{fid:shareId,name:title.replace(/<[^>]+>/g,"").replace(/\s*-\s*蓝奏云.*/,"").trim()||shareId,host,shareId,cookie}];
     } else {
-      const sub=(html.match(/(?:folderlink|mbxfolder)[^>]+href=['\"]\\/([^'\"]+)/i)||[])[1];
+      const sub=(html.match(/(?:folderlink|mbxfolder)[^>]+href=['\"]\/([^'\"]+)/i)||[])[1];
       if(sub) return null;
     }
     if(!files.length) return null;
@@ -308,26 +308,26 @@ class LG4KZone {
     const iframeUrl=new URL(iframe,host).toString();
     const frame=await this.lanzouGet(iframeUrl,host+"/"+item.fid,first.cookie);
     const t=frame.body;
-    const ajax=(t.match(/var\\s+ajaxdata\\s*=\\s*['\"]([^'\"]*)/i)||[])[1]||"";
-    const sign=(t.match(/var\\s+wp_sign\\s*=\\s*['\"]([^'\"]*)/i)||[])[1]||"";
-    const kd=(t.match(/var\\s+kdns\\s*=\\s*(\\d+)/i)||[])[1]||"0";
+    const ajax=(t.match(/var\s+ajaxdata\s*=\s*['\"]([^'\"]*)/i)||[])[1]||"";
+    const sign=(t.match(/var\s+wp_sign\s*=\s*['\"]([^'\"]*)/i)||[])[1]||"";
+    const kd=(t.match(/var\s+kdns\s*=\s*(\d+)/i)||[])[1]||"0";
     let endpoints=[];
-    for(const m of t.matchAll(/var\\s+domain[12]\\s*=\\s*['\"]([^'\"]+)/gi)) endpoints.push(m[1]);
-    if(!endpoints.length){const p=(t.match(/url\\s*:\\s*['\"](\\/ajaxfiles\\.php\\?file=\\d+)/i)||[])[1];if(p)endpoints.push(host+p);}
+    for(const m of t.matchAll(/var\s+domain[12]\s*=\s*['\"]([^'\"]+)/gi)) endpoints.push(m[1]);
+    if(!endpoints.length){const p=(t.match(/url\s*:\s*['\"](\/ajaxfiles\.php\?file=\d+)/i)||[])[1];if(p)endpoints.push(host+p);}
     if(!ajax||!sign||!endpoints.length) return null;
     let direct="";
     for(const endpoint of endpoints){
       const result=await this.lanzouForm(endpoint,{action:"downprocess",websignkey:ajax,signs:ajax,sign,websign:"",kd,ves:1},host+"/"+item.fid,frame.cookie);
       if(!result||String(result.zt)!=="1"||!result.dom||!result.url) continue;
-      const download=text(result.dom).replace(/\\/$/,"")+"/file/"+text(result.url).replace(/^\\//,"");
+      const download=text(result.dom).replace(/\/$/,"")+"/file/"+text(result.url).replace(/^\//,"");
       let dl=await this.lanzouGet(download,host+"/"+item.fid,frame.cookie,true);
       if(dl.headers){for(const k of Object.keys(dl.headers))if(k.toLowerCase()==="location")direct=text(dl.headers[k]);}
       if(direct) break;
-      if(/down_r/.test(dl.body)&&/ajax\\.php/.test(dl.body)){
-        const file=(dl.body.match(/['\"]file['\"]\\s*:\\s*['\"]([^'\"]+)/)||[])[1]||"";
-        const sig=(dl.body.match(/['\"]sign['\"]\\s*:\\s*['\"]([^'\"]+)/)||[])[1]||"";
-        const el=(dl.body.match(/down_r\\((\\d+)\\)/)||[])[1]||"2";
-        if(file&&sig){const ajaxUrl=download.split("?")[0].replace(/\\/$/,"")+"/ajax.php";
+      if(/down_r/.test(dl.body)&&/ajax\.php/.test(dl.body)){
+        const file=(dl.body.match(/['\"]file['\"]\s*:\s*['\"]([^'\"]+)/)||[])[1]||"";
+        const sig=(dl.body.match(/['\"]sign['\"]\s*:\s*['\"]([^'\"]+)/)||[])[1]||"";
+        const el=(dl.body.match(/down_r\((\d+)\)/)||[])[1]||"2";
+        if(file&&sig){const ajaxUrl=download.split("?")[0].replace(/\/$/,"")+"/ajax.php";
           const check=await this.lanzouForm(ajaxUrl,{file,el,sign:sig},download,dl.cookie);
           if(check&&String(check.zt)==="1"&&check.url){direct=text(check.url);break;}}
       }
@@ -380,7 +380,7 @@ class LG4KZone {
 
   async resolveYidongShare(shareUrl, selectedFid = "", listOnly = false) {
     const url = text(shareUrl);
-    const match = url.match(/yun\\.139\\.com\\/shareweb\\/#?\\/?w?\\/i\\/([A-Za-z0-9]+)/i);
+    const match = url.match(/yun\.139\.com\/shareweb\/#?\/?w?\/i\/([A-Za-z0-9]+)/i);
     if (!match) return null;
     const linkId = match[1];
     const pwdMatch = url.match(/[?&]pwd=([A-Za-z0-9]+)/i);
@@ -396,9 +396,9 @@ class LG4KZone {
         if (!data) continue;
         const rows = data.data || {};
         for (const item of (rows.coLst || [])) {
-          const fid = text(item.coID), suffix = text(item.coSuffix).replace(/^\\./,"").toLowerCase();
+          const fid = text(item.coID), suffix = text(item.coSuffix).replace(/^\./,"").toLowerCase();
           const name = text(item.coName || fid);
-          if (fid && (/^(mp4|mkv|mov|m4v|avi|ts|m3u8|flv|webm)$/i.test(suffix) || /\\.(mp4|mkv|mov|m4v|avi|ts|m3u8|flv|webm)$/i.test(name)))
+          if (fid && (/^(mp4|mkv|mov|m4v|avi|ts|m3u8|flv|webm)$/i.test(suffix) || /\.(mp4|mkv|mov|m4v|avi|ts|m3u8|flv|webm)$/i.test(name)))
             files.push({fid,name,size:text(item.coSize),linkId});
         }
         for (const folder of (rows.caLst || []).slice(0,3)) if (folder.caID) next.push(text(folder.caID));
@@ -420,10 +420,10 @@ class LG4KZone {
     if (direct.includes(".m3u8")) {
       try {
         const master = await req(direct,{headers:{"User-Agent":"Mozilla/5.0 Firefox/140.0","Referer":"https://yun.139.com/"},timeout:12000,callTimeout:15000});
-        const lines = text(master.content).split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+        const lines = text(master.content).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
         let best="",area=-1;
         for(let i=0;i<lines.length;i++) if(lines[i].startsWith("#EXT-X-STREAM-INF")){
-          const m=lines[i].match(/RESOLUTION=(\\d+)x(\\d+)/i);
+          const m=lines[i].match(/RESOLUTION=(\d+)x(\d+)/i);
           const size=m?Number(m[1])*Number(m[2]):0;
           if(lines[i+1] && !lines[i+1].startsWith("#") && size>area){area=size;best=lines[i+1];}
         }
