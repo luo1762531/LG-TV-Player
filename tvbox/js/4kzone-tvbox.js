@@ -28,7 +28,7 @@ function panType(url) {
   return "";
 }
 function isPanVideoName(name) {
-  return /\.(?:mp4|mkv|avi|mov|m4v|ts|wmv|flv|webm|m3u8|mpg|mpeg|3gp)$/i.test(text(name));
+  return /\.(?:mp4|mkv|avi|mov|m4v|ts|wmv|flv|webm|m3u8|mpg|mpeg|3gp|3g2|m2ts|mts|vob|ogv|asf)$/i.test(text(name));
 }
 function panWithPwd(url, pwd) {
   let u = String(url || "").trim(), p = String(pwd || "").trim();
@@ -49,6 +49,7 @@ const PLAY_HEADERS = {"User-Agent":"Mozilla/5.0 (Linux; Android 11) AppleWebKit/
 
 function text(v) { return String(v == null ? "" : v).trim(); }
 function hostOf(url) { try { return new URL(url).hostname.toLowerCase(); } catch (_) { return ""; } }
+function isHttpUrl(url) { return /^https?:\/\//i.test(text(url)); }
 function is4k(url) { const h = hostOf(url); return !!h && (K4_HOST.test(h) || CLOUD_HOST.test(h)); }
 function b64decode(s) { return atob(s); }
 function encodeQuery(obj) {
@@ -543,9 +544,11 @@ class LG4KZone {
     });
     const stoken = text((tokenData.data || {}).stoken);
     if (!stoken) return null;
-    const files = [];
+    const files = [], seenFiles = new Set(), seenDirs = new Set();
     const walk = async (dir, depth) => {
-      if (depth > 5 || files.length >= 80) return;
+      const dirKey = text(dir || "0");
+      if (depth > 5 || files.length >= 80 || seenDirs.has(dirKey)) return;
+      seenDirs.add(dirKey);
       const pr = uc ? "UCBrowser" : "ucpro";
       for (let page = 1; page <= 5 && files.length < 80; page++) {
         const endpoint = api + "/share/sharepage/detail?pr=" + pr + "&fr=pc" +
@@ -557,8 +560,8 @@ class LG4KZone {
         if (!items.length) break;
         for (const item of items) {
           if (item.dir) await walk(text(item.fid || "0"),depth+1);
-          else if (item.file && (Number(item.category) === 1 || Number(item.category) === 2 ||
-            /\.(?:mp4|mkv|avi|mov|m4v|ts|wmv|flv|webm)$/i.test(text(item.file_name)))) {
+          else if (item.file && isPanVideoName(item.file_name) && !seenFiles.has(text(item.fid))) {
+            seenFiles.add(text(item.fid));
             files.push(item);
             if (files.length >= 80) break;
           }
@@ -720,7 +723,7 @@ class LG4KZone {
       try { selected = JSON.parse(decodeURIComponent(playId.slice("lgpanfile:".length))); } catch (_) {}
       if (!selected || !selected.url || !selected.fid) return {parse:0,url:"",msg:"网盘文件参数无效"};
       const resolved = selected.kind === "小飞机" ? await this.resolveFeijiShare(selected.url, selected.fid, false, selected.uuid) : selected.kind === "移动云盘" ? await this.resolveYidongShare(selected.url, selected.fid, false) : selected.kind === "蓝奏" ? await this.resolveLanzouShare(selected.url, selected.fid, false, selected.host, selected.cookie) : await this.resolvePanShare(selected.url, selected.fid);
-      if (resolved) return {parse:0,url:resolved.url,header:resolved.header};
+      if (resolved && isHttpUrl(resolved.url)) return {parse:0,url:resolved.url,header:resolved.header};
       return {parse:0,url:"",msg:"该视频暂时无法获取直链，请稍后重试"};
     }
     if (playId.startsWith(PAN_PREFIX)) {
