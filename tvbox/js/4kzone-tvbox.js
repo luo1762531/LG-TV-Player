@@ -146,7 +146,7 @@ class LG4KZone {
         if (response.error || Number(response.code) !== 200) continue;
         const data = JSON.parse(text(response.content));
         if (!data || typeof data !== "object") continue;
-        if (data.code != null && !["1","200"].includes(String(data.code))) continue;
+        if (data.code != null && !["0","1","200","success","SUCCESS"].includes(String(data.code))) continue;
         return data;
       } catch (_) {}
     }
