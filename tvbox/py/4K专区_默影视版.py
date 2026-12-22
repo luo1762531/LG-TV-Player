@@ -5051,7 +5051,9 @@ class Spider(PanSpider):
                 if not result.startswith(("http://", "https://")):
                     return ""
                 result_host = (result.split("/")[2].split(":")[0] if "//" in result else "").lower()
-                return result if result_host and result_host != host.lower() else ""
+                # 解析结果若仍指向任一解析入口，说明只是回显/二次跳转，不能当成可播直链。
+                parser_hosts = {str(value).lower() for value in K4_PARSE_HOSTS}
+                return result if result_host and result_host not in parser_hosts else ""
             except Exception:
                 return ""
 
