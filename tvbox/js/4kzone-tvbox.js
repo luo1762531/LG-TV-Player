@@ -719,25 +719,39 @@ class LG4KZone {
     const object = value => value && typeof value === "object" && !Array.isArray(value);
     const playKeys = ["vod_url_with_player","vodUrlWithPlayer","player_list","playerList","players",
       "vod_play_from","vod_play_url","play_from","play_url","playUrl","urls","url","sources","play"];
-    const findItem = (value, depth = 0) => {
-      if (depth > 7 || value == null) return null;
-      if (Array.isArray(value)) {
-        for (const child of value) { const found = findItem(child, depth + 1); if (found) return found; }
-        return null;
-      }
-      if (!object(value)) {
-        if (typeof value === "string" && /^[\[{]/.test(value.trim())) {
-          try { return findItem(JSON.parse(value), depth + 1); } catch (_) {}
+    // Prefer the deepest object carrying actual playback data. Some CMS
+    // responses wrap play fields under data/result while the outer object
+    // only contains vod_id and vod_name; returning that wrapper loses all lines.
+    const findItem = (root) => {
+      let best = null, bestScore = -1;
+      const seen = new Set();
+      const walk = (value, depth = 0) => {
+        if (depth > 10 || value == null) return;
+        if (typeof value === "string") {
+          const raw = value.trim();
+          if (/^[\\[{]/.test(raw)) {
+            try { walk(JSON.parse(raw), depth + 1); } catch (_) {}
+          }
+          return;
         }
-        return null;
-      }
-      const keys = Object.keys(value);
-      if (keys.some(k => playKeys.includes(k)) ||
-          (value.vod_id != null && (value.vod_name != null || value.title != null))) return value;
-      for (const key of ["data","result","info","detail","vod","video","item","list","rows"]) {
-        if (value[key] != null) { const found = findItem(value[key], depth + 1); if (found) return found; }
-      }
-      return null;
+        if (typeof value !== "object" || seen.has(value)) return;
+        seen.add(value);
+        if (Array.isArray(value)) {
+          for (const child of value) walk(child, depth + 1);
+          return;
+        }
+        let score = 0;
+        for (const key of Object.keys(value)) {
+          if (playKeys.includes(key)) score += 12;
+          else if (/play|player|source|url|线路|播放/i.test(key)) score += 3;
+        }
+        if (value.vod_id != null || value.id != null) score += 2;
+        if (value.vod_name != null || value.title != null || value.name != null) score += 2;
+        if (score > bestScore) { best = value; bestScore = score; }
+        for (const child of Object.values(value)) walk(child, depth + 1);
+      };
+      walk(root);
+      return bestScore > 0 ? best : null;
     };
     const item = findItem(data);
     if (!item) return null;
