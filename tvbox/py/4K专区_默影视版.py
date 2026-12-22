@@ -4533,7 +4533,7 @@ class Spider(PanSpider):
         while queue:
             current, depth = queue.pop(0)
             if isinstance(current, list):
-                if current:
+                if any(isinstance(row, dict) for row in current):
                     return current
                 continue
             if not isinstance(current, dict) or id(current) in seen or depth > 4:
@@ -4771,23 +4771,26 @@ class Spider(PanSpider):
         queue = [(data.get("data"), 0), (data, 0)]
         item = None
         seen_objects = set()
-        video_keys = ("vod_id", "id", "video_id", "vod_name", "name", "title",
-                      "vod_url_with_player", "vodUrlWithPlayer", "player_list",
-                      "playerList", "play_list", "playList", "players",
-                      "vod_play_url", "play_url")
+        playback_keys = ("vod_url_with_player", "vodUrlWithPlayer", "player_list",
+                         "playerList", "play_list", "playList", "players",
+                         "vod_play_url", "play_url", "vod_play_from", "play_from", "urls")
+        video_keys = ("vod_id", "id", "video_id", "vod_name", "name", "title") + playback_keys
         while queue:
             current, depth = queue.pop(0)
             if depth > 5 or current is None:
                 continue
             if isinstance(current, list):
-                candidate = next((x for x in current if isinstance(x, dict)), None)
-                if candidate is not None:
-                    queue.insert(0, (candidate, depth + 1))
+                candidates = [(x, depth + 1) for x in current if isinstance(x, dict)]
+                if candidates:
+                    queue[0:0] = candidates
                 continue
             if not isinstance(current, dict) or id(current) in seen_objects:
                 continue
             seen_objects.add(id(current))
-            if any(current.get(key) is not None for key in video_keys):
+            has_playback = any(current.get(key) not in (None, "", [], {}) for key in playback_keys)
+            has_identity = (any(current.get(key) not in (None, "") for key in ("vod_id", "id", "video_id"))
+                            and any(current.get(key) not in (None, "") for key in ("vod_name", "name", "title")))
+            if has_playback or has_identity:
                 item = current
                 break
             for key in ("vod", "video", "detail", "info", "item", "result", "data", "payload"):
