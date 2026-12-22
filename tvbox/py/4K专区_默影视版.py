@@ -4781,7 +4781,8 @@ class Spider(PanSpider):
         seen_objects = set()
         playback_keys = ("vod_url_with_player", "vodUrlWithPlayer", "player_list",
                          "playerList", "play_list", "playList", "players",
-                         "vod_play_url", "play_url", "vod_play_from", "play_from", "urls")
+                         "vod_play_url", "play_url", "vod_play_from", "play_from", "urls",
+                         "playUrl", "video_url", "videoUrl", "m3u8")
         video_keys = ("vod_id", "id", "video_id", "vod_name", "name", "title") + playback_keys
         while queue:
             current, depth = queue.pop(0)
@@ -4810,9 +4811,7 @@ class Spider(PanSpider):
             item = next((x for x in rows if isinstance(x, dict)), None)
         if not isinstance(item, dict):
             # 有些 CMS 不包 data，直接把影片字段放在响应顶层。
-            known = ("vod_id", "id", "video_id", "vod_name", "name", "title",
-                     "vod_url_with_player", "vodUrlWithPlayer", "player_list",
-                     "playerList", "play_list", "playList", "players", "play_url")
+            known = ("vod_id", "id", "video_id", "vod_name", "name", "title") + playback_keys
             if any(data.get(key) is not None for key in known):
                 item = data
         if not isinstance(item, dict):
@@ -5043,7 +5042,7 @@ class Spider(PanSpider):
                     continue
                 play_url = text.split("$", 1)[1].strip()
                 # 4K线路在 _k4_meta 中会加 k4:，由 playerContent 识别后再解包。
-                if play_url.startswith(K4_PREFIX):
+                while play_url.startswith(K4_PREFIX):
                     play_url = play_url[len(K4_PREFIX):].strip()
                 try:
                     parsed = urlsplit(play_url)
