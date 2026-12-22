@@ -202,6 +202,72 @@ class LG4KZone {
     return output;
   }
 
+  async panRequest(url, options = {}) {
+    try {
+      const response = await req(url, {
+        headers:{...API_HEADERS,...(options.headers || {})},
+        method:options.method || "GET",
+        body:options.body,
+        timeout:options.timeout || 12000,
+        callTimeout:options.callTimeout || 15000
+      });
+      if (!response || response.error || Number(response.code) < 200 || Number(response.code) >= 300) return {};
+      const body = text(response.content);
+      return body ? JSON.parse(body) : {};
+    } catch (_) { return {}; }
+  }
+
+  async resolvePanShare(shareUrl) {
+    const url = text(shareUrl);
+    let m = url.match(/drive\.uc\.cn\/s\/([0-9a-z]+)(?:\?pwd=([a-z0-9]+))?/i);
+    const isUC = !!m;
+    if (!m) m = url.match(/pan\.quark\.cn\/s\/([0-9a-z]+)(?:\?pwd=([a-z0-9]+))?/i);
+    if (!m) return null;
+    const pwdId = m[1], passcode = m[2] || "";
+    const uc = isUC;
+    const api = uc ? "https://pc-api.uc.cn/1/clouddrive" : "https://drive-pc.quark.cn/1/clouddrive";
+    const referer = uc ? "https://drive.uc.cn" : "https://pan.quark.cn";
+    const common = {"Referer":referer,"Content-Type":"application/json; charset=utf-8"};
+    const tokenData = await this.panRequest(api + "/share/sharepage/token?__t=" + Date.now(), {
+      method:"POST",headers:common,body:JSON.stringify({pwd_id:pwdId,passcode})
+    });
+    const stoken = text((tokenData.data || {}).stoken);
+    if (!stoken) return null;
+    const files = [];
+    const walk = async (dir, depth) => {
+      if (depth > 5 || files.length >= 80) return;
+      const pr = uc ? "UCBrowser" : "ucpro";
+      const fr = uc ? "pc" : "pc";
+      const endpoint = api + "/share/sharepage/detail?pr=" + pr + "&fr=" + fr +
+        "&pwd_id=" + encodeURIComponent(pwdId) + "&stoken=" + encodeURIComponent(stoken) +
+        "&pdir_fid=" + encodeURIComponent(dir) + "&force=0&_page=1&_size=50&_sort=file_type%3Aasc%2Cfile_name%3Aasc";
+      const listing = await this.panRequest(endpoint,{headers:common});
+      for (const item of ((listing.data || {}).list || [])) {
+        if (item.dir) { await walk(text(item.fid || "0"),depth+1); }
+        else if (item.file && (Number(item.category) === 1 || Number(item.category) === 2 ||
+          /\.(?:mp4|mkv|avi|mov|m4v|ts|wmv|flv|webm)$/i.test(text(item.file_name)))) {
+          files.push(item);
+          if (files.length >= 80) break;
+        }
+      }
+    };
+    await walk("0",0);
+    if (!files.length) return null;
+    const item = files.find(x => /\.(?:mp4|mkv|m4v|mov)$/i.test(text(x.file_name))) || files[0];
+    const fid = text(item.fid), fidToken = text(item.share_fid_token);
+    if (!fid || !fidToken) return null;
+    const body = JSON.stringify({fids:[fid],fids_token:[fidToken],pwd_id:pwdId,stoken,speedup_session:""});
+    const download = await this.panRequest(api + "/file/download?pr=" + (uc ? "UCBrowser" : "pc") + "&fr=wechat",{
+      method:"POST",headers:common,body,timeout:20000,callTimeout:22000
+    });
+    const row = Array.isArray(download.data) ? download.data[0] : null;
+    const direct = text(row && row.download_url);
+    if (!direct) return null;
+    const headers = {"User-Agent":API_HEADERS["User-Agent"],"Accept-Encoding":"identity",
+      "Referer":uc ? direct + "\\" : referer};
+    return {url:direct,header:headers,name:text(item.file_name),kind:uc ? "UC" : "夸克"};
+  }
+
   panDetail(id) {
     const raw = text(id).slice(PAN_PREFIX.length);
     const split = raw.indexOf("?title=");
@@ -295,8 +361,14 @@ class LG4KZone {
     if (playId.startsWith(PAN_PREFIX)) {
       const detail = this.panDetail(playId);
       const vod = (detail.list || [])[0];
-      const url = vod && vod.vod_play_url ? vod.vod_play_url.split("$").slice(1).join("$") : "";
-      return url ? {parse:1,url} : {parse:0,url:"",msg:"网盘分享链接无效"};
+      const share = vod && vod.vod_play_url ? vod.vod_play_url.split("$").slice(1).join("$") : "";
+      if (!share) return {parse:0,url:"",msg:"网盘分享链接无效"};
+      const kind = panType(share);
+      if (kind === "UC" || kind === "夸克") {
+        const resolved = await this.resolvePanShare(share);
+        if (resolved) return {parse:0,url:resolved.url,header:resolved.header};
+      }
+      return {parse:1,url:share,msg:"当前网盘暂未接入直链解析，交由客户端处理分享链接"};
     }
     if (!playId.startsWith(PREFIX)) return {parse:0,url:playId};
     const raw = playId.slice(PREFIX.length);
