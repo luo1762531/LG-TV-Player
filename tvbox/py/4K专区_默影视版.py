@@ -4669,7 +4669,9 @@ class Spider(PanSpider):
         vid = array[0] if isinstance(array, (list, tuple)) and array else array
         vid = str(vid or "")
         if vid.startswith(K4_PREFIX):
-            return self._k4_detail(vid[len(K4_PREFIX):])
+            while vid.startswith(K4_PREFIX):
+                vid = vid[len(K4_PREFIX):]
+            return self._k4_detail(vid)
         # 从搜索结果点进来的是网盘条目：先让网盘出详情，再把影探同名 4K 插进去补位
         try:
             base = super().detailContent(array) or {}
@@ -4698,7 +4700,10 @@ class Spider(PanSpider):
         return base
 
     def _k4_detail(self, vid):
-        ck = "vod|" + str(vid)
+        vid = str(vid or "")
+        while vid.startswith(K4_PREFIX):
+            vid = vid[len(K4_PREFIX):]
+        ck = "vod|" + vid
         hit = self._k4_detail_cache.get(ck)
         if hit and time.time() - hit[0] < (hit[2] if len(hit) > 2 else 300):
             return {"list": [dict(hit[1])]}
@@ -4865,18 +4870,22 @@ class Spider(PanSpider):
                                   "playerList", "play_list", "playList", "players",
                                   "vod_play_url", "play_url") if item.get(k)),
             len(sources))
-        if not sources:
-            from_value = str(vod.get("vod_play_from") or vod.get("play_from") or vod.get("from") or "")
-            url_value = str(vod.get("vod_play_url") or vod.get("play_url") or vod.get("urls") or "")
-            def split_groups(value):
-                # TVBox线路组只用 $$ 分隔；单个线路内部的 $ 是集名/地址分隔符，不能拆散。
-                if "$" + "$" + "$" in value:
-                    return value.split("$" + "$" + "$")
-                return [value] if value else []
-            froms, gs = split_groups(from_value), split_groups(url_value)
-            for i, group in enumerate(gs):
-                label = froms[i].strip("$ ") if i < len(froms) else "线路%d" % (i + 1)
-                sources.append((label or ("线路%d" % (i + 1)), group.strip("$ ")))
+        from_value = vod.get("vod_play_from") or vod.get("play_from") or vod.get("from") or ""
+        url_value = vod.get("vod_play_url") or vod.get("play_url") or vod.get("urls") or ""
+        def split_groups(value):
+            # CMS有时直接返回数组；字符串线路组只按$$$拆分，保留单线路内的$。
+            if isinstance(value, (list, tuple)):
+                return [str(x or "") for x in value if str(x or "").strip()]
+            value = str(value or "")
+            if "$" + "$" + "$" in value:
+                return value.split("$" + "$" + "$")
+            return [value] if value else []
+        froms, gs = split_groups(from_value), split_groups(url_value)
+        for i, group in enumerate(gs):
+            label = froms[i].strip("$ ") if i < len(froms) else "线路%d" % (i + 1)
+            fallback_group = (label or ("线路%d" % (i + 1)), group.strip("$ "))
+            if fallback_group[1] and fallback_group not in sources:
+                sources.append(fallback_group)
         groups = []
         for name, group in sources:
             group_text = str(group or "").strip()
