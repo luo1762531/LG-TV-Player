@@ -4478,10 +4478,12 @@ class Spider(PanSpider):
     """4K专区：影探 4K 单片直链 + 网盘聚合（剧集/资源搜索，UC·夸克等免登直出）"""
 
     def init(self, extend=""):
+        self._pan_init_error = ""
         try:
             super().init(extend)
-        except Exception:
-            pass
+        except Exception as e:
+            # 保留初始化异常，不能静默吞掉；4K CMS 主流程仍可独立启动。
+            self._pan_init_error = "%s: %s" % (type(e).__name__, str(e)[:240])
         self._k4_sess = make_session()
         self._k4_cls_cache = (0, [])
         self._k4_detail_cache = {}
@@ -4636,8 +4638,9 @@ class Spider(PanSpider):
             return {"list": [{
                 "vod_id": K4_PREFIX + str(vid),
                 "vod_name": "4K详情诊断",
-                "vod_content": "影片ID=%s\\nAPI诊断：%s\\n影片数据：%s\\n请将本页文字或截图发回。" %
-                               (vid, self._k4_api_debug, self._k4_meta_debug),
+                "vod_content": "影片ID=%s\\nAPI诊断：%s\\n影片数据：%s\\n网盘初始化：%s" %
+                               (vid, self._k4_api_debug, self._k4_meta_debug,
+                                self._pan_init_error or "正常"),
                 "vod_play_from": "", "vod_play_url": ""
             }]}
         name = str(vod.get("vod_name") or "")
