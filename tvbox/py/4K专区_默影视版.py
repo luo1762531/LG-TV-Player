@@ -4919,9 +4919,14 @@ class Spider(PanSpider):
         raw = str(raw or "").strip()
         if not raw.startswith("http"):
             return {"parse": 0, "url": "", "header": dict(K4_PLAY_HEADERS)}
+        headers = dict(K4_PLAY_HEADERS)
+        try:
+            headers["Referer"] = raw.split("/", 3)[0] + "//" + raw.split("/", 3)[2] + "/"
+        except Exception:
+            pass
         hit = self._k4_play_cache.get(raw)
         if hit and time.time() - hit[0] < 300:
-            return {"parse": 0, "url": hit[1], "header": dict(K4_PLAY_HEADERS)}
+            return {"parse": 0, "url": hit[1], "header": headers}
         host = (raw.split("/")[2].split(":")[0] if "//" in raw else "").lower()
         url = raw if K4_CLOUD_RE.search(host) else self._k4_resolve(raw)
         if url:
@@ -4929,11 +4934,6 @@ class Spider(PanSpider):
             if len(self._k4_play_cache) > 200:
                 for k in list(self._k4_play_cache.keys())[:100]:
                     self._k4_play_cache.pop(k, None)
-        headers = dict(K4_PLAY_HEADERS)
-        try:
-            headers["Referer"] = raw.split("/", 3)[0] + "//" + raw.split("/", 3)[2] + "/"
-        except Exception:
-            pass
         return {"parse": 0, "url": url or "", "header": headers}
 
     def _k4_resolve(self, raw):
