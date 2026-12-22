@@ -4847,7 +4847,8 @@ class Spider(PanSpider):
                                source_url, depth + 1)
                     return
                 for key, child in value.items():
-                    add_source(key if not label else label, child, depth + 1)
+                    child_label = key if not label or label == "4K线路" else label
+                    add_source(child_label, child, depth + 1)
 
         players = (item.get("vod_url_with_player") or item.get("vodUrlWithPlayer") or
                    item.get("player_list") or item.get("playerList") or
@@ -5053,11 +5054,13 @@ class Spider(PanSpider):
 
     @staticmethod
     def _k4_is_4k(url):
-        u = str(url or "").strip()
-        if not u.startswith("http"):
-            return False          # lvdou+ 加密 token：解不开，丢掉
-        host = (u.split("/")[2].split(":")[0] if "//" in u else "").lower()
-        if not host:
+        try:
+            parsed = urlsplit(str(url or "").strip())
+            if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+                return False
+            _ = parsed.port
+            host = parsed.hostname.lower()
+        except Exception:
             return False
         return bool(K4_HOST_RE.search(host) or K4_CLOUD_RE.search(host))
 
@@ -5076,14 +5079,11 @@ class Spider(PanSpider):
         except Exception:
             return {"parse": 0, "url": "", "header": dict(K4_PLAY_HEADERS)}
         headers = dict(K4_PLAY_HEADERS)
-        try:
-            headers["Referer"] = raw.split("/", 3)[0] + "//" + raw.split("/", 3)[2] + "/"
-        except Exception:
-            pass
+        headers["Referer"] = "%s://%s/" % (parsed_raw.scheme, parsed_raw.netloc)
         hit = self._k4_play_cache.get(raw)
         if hit and time.time() - hit[0] < 300:
             return {"parse": 0, "url": hit[1], "header": headers}
-        host = (raw.split("/")[2].split(":")[0] if "//" in raw else "").lower()
+        host = parsed_raw.hostname.lower()
         url = raw if K4_CLOUD_RE.search(host) else self._k4_resolve(raw)
         if url:
             self._k4_play_cache[raw] = (time.time(), url)
@@ -5098,8 +5098,9 @@ class Spider(PanSpider):
                      r"\1\2", raw, count=1)
         quoted = quote(raw, safe="!'()*")
         try:
-            parts = raw.split("/", 3)
-            source_referer = parts[0] + "//" + parts[2] + "/" if len(parts) >= 3 else ""
+            source_parts = urlsplit(raw)
+            source_referer = ("%s://%s/" % (source_parts.scheme, source_parts.netloc)
+                              if source_parts.scheme in ("http", "https") and source_parts.hostname else "")
         except Exception:
             source_referer = ""
         headers = dict(K4_API_HEADERS)
@@ -5127,10 +5128,17 @@ class Spider(PanSpider):
                 result = self._k4_decode(response.text)
                 if not result.startswith(("http://", "https://")):
                     return ""
-                result_host = (result.split("/")[2].split(":")[0] if "//" in result else "").lower()
+                try:
+                    parsed_result = urlsplit(result)
+                    result_host = (parsed_result.hostname or "").lower()
+                    result_valid = (parsed_result.scheme.lower() in ("http", "https")
+                                    and bool(result_host) and parsed_result.port is not None or
+                                    parsed_result.scheme.lower() in ("http", "https") and bool(result_host))
+                except Exception:
+                    result_host, result_valid = "", False
                 # 解析结果若仍指向任一解析入口，说明只是回显/二次跳转，不能当成可播直链。
                 parser_hosts = {str(value).lower() for value in K4_PARSE_HOSTS}
-                return result if result_host and result_host not in parser_hosts else ""
+                return result if result_valid and result_host not in parser_hosts else ""
             except Exception:
                 return ""
             finally:
@@ -5167,7 +5175,10 @@ class Spider(PanSpider):
         def valid_http_url(value):
             try:
                 parsed = urlsplit(str(value or "").strip())
-                return parsed.scheme.lower() in ("http", "https") and bool(parsed.hostname)
+                if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+                    return False
+                _ = parsed.port
+                return True
             except Exception:
                 return False
 
@@ -5219,7 +5230,7 @@ class Spider(PanSpider):
                 return ""
         text = text.replace("&amp;", "&").replace("&#38;", "&")
         if not text.startswith(("http://", "https://")):
-            match = (re.search(r"https?://[^\s\"'<>]+(?:m3u8|mp4|mkv)(?:\?[^\s\"'<>]*)?", text, re.I) or
+            match = (re.search(r"https?://[^\s\"'<>]+(?:m3u8|mp4|mkv|mpd|flv)(?:\?[^\s\"'<>]*)?", text, re.I) or
                      re.search(r"<(?:source|video)[^>]+src=['\"]([^'\"]+)", text, re.I))
             text = (match.group(1) if match and match.lastindex else match.group(0)) if match else ""
         if not valid_http_url(text):
