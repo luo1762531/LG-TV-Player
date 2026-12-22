@@ -3460,7 +3460,9 @@ class PanSpider(Spider):
 
     def _vod_pan_links(self, site, real_id):
         """取某条目的 UC / 夸克 分享链接（30 分钟缓存）=> {"UC":[...], "夸克":[...]}"""
-        ent = self._link_cache.get(real_id)
+        # Different sites can reuse the same item ID; isolate their link caches.
+        cache_key = "%s@%s" % (str(site.get("id") or site.get("key") or ""), str(real_id))
+        ent = self._link_cache.get(cache_key)
         if ent and time.time() - ent[1] < 1800:
             return ent[0]
         try:
@@ -3491,7 +3493,7 @@ class PanSpider(Spider):
                          "移动云盘": pans.get("移动云盘") or []}
         except Exception:
             links = {"UC": [], "夸克": [], "小飞机": [], "蓝奏": [], "移动云盘": []}
-        self._link_cache[real_id] = (links, time.time())
+        self._link_cache[cache_key] = (links, time.time())
         return links
 
     def _verify_pan(self, site, vods, check_play=True, kinds=("UC",)):
