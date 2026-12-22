@@ -5115,8 +5115,8 @@ class Spider(PanSpider):
                 return ""
         text = text.replace("&amp;", "&").replace("&#38;", "&")
         if not text.startswith(("http://", "https://")):
-            match = (re.search(r"https?://[^\\s\\\"'<>]+(?:m3u8|mp4|mkv)(?:\\?[^\\s\\\"'<>]*)?", text, re.I) or
-                     re.search(r"<(?:source|video)[^>]+src=['\\"]([^'\\"]+)", text, re.I))
+            match = (re.search(r"https?://[^\s\"'<>]+(?:m3u8|mp4|mkv)(?:\?[^\s\"'<>]*)?", text, re.I) or
+                     re.search(r"<(?:source|video)[^>]+src=['\"]([^'\"]+)", text, re.I))
             text = (match.group(1) if match and match.lastindex else match.group(0)) if match else ""
         if not text.startswith(("http://", "https://")):
             return ""
