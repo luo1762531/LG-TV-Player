@@ -72,7 +72,7 @@ import re
 import threading
 import queue as _queue
 import urllib.error
-from urllib.parse import quote, unquote, urlencode
+from urllib.parse import quote, unquote, urlencode, urlsplit
 from concurrent.futures import ThreadPoolExecutor, wait, as_completed
 
 import requests
@@ -4539,7 +4539,7 @@ class Spider(PanSpider):
             seen.add(id(current))
             for key in ("list", "rows", "items"):
                 rows = current.get(key)
-                if isinstance(rows, list):
+                if isinstance(rows, list) and rows:
                     return rows
             for key in ("data", "result", "payload", "info"):
                 nested = current.get(key)
@@ -4764,23 +4764,32 @@ class Spider(PanSpider):
     def _k4_meta(self, vid):
         """影探单片的元信息 + 可换链的 4K 线路组（分集剧残缺线路直接剔除）"""
         data = self._k4_api("video_detail", {"id": str(vid)})
-        item = data.get("data")
-        # CMS 详情可能把影片对象放在 data、data.vod 或顶层；逐层识别但不误取分页包装。
-        if isinstance(item, dict):
-            for key in ("vod", "video", "detail", "info", "item", "result"):
-                nested = item.get(key)
-                if isinstance(nested, dict):
-                    item = nested
-                    break
-            else:
-                if isinstance(item.get("list"), list):
-                    item = next((x for x in item["list"] if isinstance(x, dict)), item)
-                elif isinstance(item.get("data"), dict):
-                    nested = item.get("data")
-                    item = next((nested[k] for k in ("vod", "video", "detail", "info")
-                                 if isinstance(nested.get(k), dict)), nested)
-        if isinstance(item, list):
-            item = next((x for x in item if isinstance(x, dict)), None)
+        # 对详情包装层做有限广度遍历，兼容 data.result.data.vod 等变体。
+        queue = [(data.get("data"), 0), (data, 0)]
+        item = None
+        seen_objects = set()
+        video_keys = ("vod_id", "id", "video_id", "vod_name", "name", "title",
+                      "vod_url_with_player", "vodUrlWithPlayer", "player_list",
+                      "playerList", "players", "vod_play_url", "play_url")
+        while queue:
+            current, depth = queue.pop(0)
+            if depth > 5 or current is None:
+                continue
+            if isinstance(current, list):
+                candidate = next((x for x in current if isinstance(x, dict)), None)
+                if candidate is not None:
+                    queue.insert(0, (candidate, depth + 1))
+                continue
+            if not isinstance(current, dict) or id(current) in seen_objects:
+                continue
+            seen_objects.add(id(current))
+            if any(current.get(key) is not None for key in video_keys):
+                item = current
+                break
+            for key in ("vod", "video", "detail", "info", "item", "result", "data", "payload"):
+                nested = current.get(key)
+                if isinstance(nested, (dict, list)):
+                    queue.append((nested, depth + 1))
         if not isinstance(item, dict):
             rows = self._k4_rows(data)
             item = next((x for x in rows if isinstance(x, dict)), None)
@@ -4794,7 +4803,12 @@ class Spider(PanSpider):
             self._k4_meta_debug = "详情响应无影片对象；data类型=%s，顶层字段=%s" % (
                 type(data.get("data")).__name__, ",".join(list(data.keys())[:20]))
             return None, []
-        vod = {k: v for k, v in item.items() if k != "vod_url_with_player"}
+        vod = {k: v for k, v in item.items() if k not in ("vod_url_with_player", "vodUrlWithPlayer")}
+        vod_id = item.get("vod_id", item.get("id", item.get("video_id", vid)))
+        vod["vod_id"] = K4_PREFIX + str(vod_id or vid)
+        vod["vod_name"] = str(item.get("vod_name", item.get("name", item.get("title", ""))) or "未命名影片").strip()
+        vod["vod_pic"] = item.get("vod_pic", item.get("pic", item.get("cover", "")))
+        vod["vod_remarks"] = item.get("vod_remarks", item.get("remarks", item.get("note", "")))
         sources = []
 
         def add_source(label, value, depth=0):
@@ -4840,10 +4854,9 @@ class Spider(PanSpider):
             from_value = str(vod.get("vod_play_from") or vod.get("play_from") or vod.get("from") or "")
             url_value = str(vod.get("vod_play_url") or vod.get("play_url") or vod.get("urls") or "")
             def split_groups(value):
+                # TVBox线路组只用 $$ 分隔；单个线路内部的 $ 是集名/地址分隔符，不能拆散。
                 if "$" + "$" + "$" in value:
                     return value.split("$" + "$" + "$")
-                if "$" in value:
-                    return value.split("$")
                 return [value] if value else []
             froms, gs = split_groups(from_value), split_groups(url_value)
             for i, group in enumerate(gs):
@@ -5035,7 +5048,11 @@ class Spider(PanSpider):
 
     def _k4_play(self, raw):
         raw = str(raw or "").strip()
-        if not raw.startswith("http"):
+        try:
+            parsed_raw = urlsplit(raw)
+            if parsed_raw.scheme.lower() not in ("http", "https") or not parsed_raw.hostname:
+                raise ValueError("invalid media URL")
+        except Exception:
             return {"parse": 0, "url": "", "header": dict(K4_PLAY_HEADERS)}
         headers = dict(K4_PLAY_HEADERS)
         try:
@@ -5126,12 +5143,20 @@ class Spider(PanSpider):
         if not text:
             return ""
 
+        def valid_http_url(value):
+            try:
+                parsed = urlsplit(str(value or "").strip())
+                return parsed.scheme.lower() in ("http", "https") and bool(parsed.hostname)
+            except Exception:
+                return False
+
         if text.startswith(("{", "[")):
             try:
                 root = json.loads(text)
                 if isinstance(root, dict):
                     code = root.get("code")
-                    if code is not None and str(code) not in ("0", "1", "200", "success", "SUCCESS"):
+                    code_text = str(code).strip().lower() if code is not None else ""
+                    if code_text and code_text not in ("0", "1", "200", "success"):
                         return ""
 
                 def find_url(value, depth=0):
@@ -5139,7 +5164,7 @@ class Spider(PanSpider):
                         return ""
                     if isinstance(value, str):
                         candidate = value.strip().replace("&amp;", "&").replace("&#38;", "&")
-                        if candidate.startswith(("http://", "https://")):
+                        if valid_http_url(candidate):
                             return candidate
                         if candidate.startswith(("{", "[")):
                             try:
@@ -5176,7 +5201,7 @@ class Spider(PanSpider):
             match = (re.search(r"https?://[^\s\"'<>]+(?:m3u8|mp4|mkv)(?:\?[^\s\"'<>]*)?", text, re.I) or
                      re.search(r"<(?:source|video)[^>]+src=['\"]([^'\"]+)", text, re.I))
             text = (match.group(1) if match and match.lastindex else match.group(0)) if match else ""
-        if not text.startswith(("http://", "https://")):
+        if not valid_http_url(text):
             return ""
         if text.startswith("https://baidu.con/"):
             rest = text[len("https://baidu.con/"):]
@@ -5187,7 +5212,7 @@ class Spider(PanSpider):
                 cipher = _k4_b64(rest[16:])
                 plain = _k4_unpad(AES.new(key, AES.MODE_CBC, key).decrypt(cipher))
                 result = plain.decode("utf-8", "ignore").strip()
-                return result if result.startswith(("http://", "https://")) else ""
+                return result if valid_http_url(result) else ""
             except Exception:
                 return ""
         return text
