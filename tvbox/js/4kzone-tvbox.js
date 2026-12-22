@@ -32,12 +32,12 @@ function isPanVideoName(name) {
 }
 function panWithPwd(url, pwd) {
   let u = String(url || "").trim(), p = String(pwd || "").trim();
-  if (!u || !p || /[?&](?:pwd|password|passcode)=/i.test(u)) return u;
+  if (!u || !p || /[?&#](?:pwd|password|passcode)=/i.test(u)) return u;
   return u + (u.includes("?") ? "&" : "?") + "pwd=" + encodeURIComponent(p);
 }
 function panCard(url, title, source, pwd, seen) {
   const u = panWithPwd(url, pwd), kind = panType(u);
-  if (!u || !kind || seen.has(u)) return null;
+  if (!isHttpUrl(u) || !kind || seen.has(u)) return null;
   seen.add(u);
   return {vod_id:PAN_PREFIX + encodeURIComponent(u) + "?title=" + encodeURIComponent(String(title || "")),
     vod_name:String(title || "").replace(/<\/?em>/g,"").trim() || kind + "分享",
@@ -50,6 +50,16 @@ const PLAY_HEADERS = {"User-Agent":"Mozilla/5.0 (Linux; Android 11) AppleWebKit/
 function text(v) { return String(v == null ? "" : v).trim(); }
 function hostOf(url) { try { return new URL(url).hostname.toLowerCase(); } catch (_) { return ""; } }
 function isHttpUrl(url) { return /^https?:\/\//i.test(text(url)); }
+function getPanPasscode(url) {
+  const match = text(url).match(/[?&#](?:pwd|password|passcode)=([^&#]+)/i);
+  if (!match) return "";
+  let value = match[1].replace(/\+/g, " ");
+  try { value = decodeURIComponent(value); } catch (_) {}
+  return value.trim();
+}
+function isPlainObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
 function is4k(url) { const h = hostOf(url); return !!h && (K4_HOST.test(h) || CLOUD_HOST.test(h)); }
 function b64decode(s) { return atob(s); }
 function encodeQuery(obj) {
@@ -170,7 +180,7 @@ class LG4KZone {
           });
           if (response.error) continue;
           data = JSON.parse(text(response.content));
-          const groups = (data.data || {}).merged_by_type || {};
+          const groups = isPlainObject(data.data) && isPlainObject(data.data.merged_by_type) ? data.data.merged_by_type : {};
           for (const group of Object.values(groups)) {
             for (const item of (Array.isArray(group) ? group : [])) {
               const card = panCard(item.url, item.note || query, site.id, item.password, seen);
@@ -185,7 +195,7 @@ class LG4KZone {
           });
           if (response.error) continue;
           data = JSON.parse(text(response.content));
-          const items = (data.data || {}).items || [];
+          const items = isPlainObject(data.data) && Array.isArray(data.data.items) ? data.data.items : [];
           for (const item of items) {
             const card = panCard(item.source_link, item.title || query, site.id, "", seen);
             if (card) output.push(card);
@@ -203,7 +213,7 @@ class LG4KZone {
           if (response.error) continue;
           data = JSON.parse(text(response.content));
           if (Number(data.code) !== 200) continue;
-          for (const item of ((data.data || {}).list || [])) {
+          for (const item of (isPlainObject(data.data) && Array.isArray(data.data.list) ? data.data.list : [])) {
             const card = panCard(item.url, item.title || query, site.id, "", seen);
             if (card) output.push(card);
             if (output.length >= 40) break;
@@ -302,9 +312,10 @@ class LG4KZone {
       const puid=(html.match(/['\"]puid['\"]\s*:\s*['\"]([^'\"]*)['\"]/i)||[])[1]||"";
       const tv=(html.match(/['\"]t['\"]\s*:\s*(\w+)/)||[])[1]||"";
       const kv=(html.match(/['\"]k['\"]\s*:\s*(\w+)/)||[])[1]||"";
-      const pwdMatch=url.match(/[?&](?:pwd|password|passcode)=([^&#]+)/i);
-      let pwd=pwdMatch?pwdMatch[1].replace(/\+/g," "):"";
-      try { pwd=decodeURIComponent(pwd); } catch (_) {}
+      const pwd=getPanPasscode(url);
+      /* legacy extraction replaced below */
+      const pwdMatch=null;
+
       if(!fid||!pwd) return null;
       const data=await this.lanzouForm(host+"/filemoreajax.php?file="+fid,{lx:2,fid,uid,puid,pg:1,rep:0,t:vars[tv]||"",k:vars[kv]||"",up:1,ls:1,pwd},sharePage,cookie);
       if(!data||!["1","6"].includes(String(data.zt))) return null;
@@ -401,9 +412,10 @@ class LG4KZone {
     const match = url.match(/yun\.139\.com\/shareweb\/#?\/?w?\/i\/([A-Za-z0-9]+)/i);
     if (!match) return null;
     const linkId = match[1];
-    const pwdMatch = url.match(/[?&](?:pwd|password|passcode)=([^&#]+)/i);
-    let passwd = pwdMatch ? pwdMatch[1].replace(/\+/g," ") : "";
-    try { passwd = decodeURIComponent(passwd); } catch (_) {}
+    const passwd = getPanPasscode(url);
+    /* legacy extraction replaced below */
+    const pwdMatch = null;
+
     const files = [], seenFiles = new Set(), seenFolders = new Set(["root"]);
     let current = [""];
     for (let depth=0;depth<4 && current.length;depth++) {
@@ -481,10 +493,11 @@ class LG4KZone {
     const match = url.match(/share\.feijipan\.com\/s\/([A-Za-z0-9]+)/i);
     if (!match) return null;
     const shareId = match[1], uuid = savedUuid || this.feijiUuid();
-    const pwdMatch = url.match(/[?&](?:pwd|password|passcode)=([^&#]+)/i);
+    const code = getPanPasscode(url);
+    /* legacy extraction replaced below */
+    const pwdMatch = null;
     // Keep the raw code if a provider returns malformed percent-encoding.
-    let code = pwdMatch ? pwdMatch[1].replace(/\+/g," ") : "";
-    try { code = decodeURIComponent(code); } catch (_) {}
+
     const common = {devType:6,devModel:"Chrome",uuid,extra:2,timestamp:this.feijiEncryptHex(String(Date.now())),shareId,type:0,offset:1,limit:110,referer:""};
     if (code) common.code = code;
     const browserHeaders = {
@@ -534,9 +547,10 @@ class LG4KZone {
     if (!m) m = url.match(/pan\.quark\.cn\/s\/([0-9a-z_-]+)/i);
     if (!m) return null;
     const pwdId = m[1];
-    const pwdMatch = url.match(/[?&](?:pwd|password|passcode)=([^&#]+)/i);
-    let passcode = pwdMatch ? pwdMatch[1] : "";
-    try { passcode = decodeURIComponent(passcode.replace(/\+/g,"%20")); } catch (_) {}
+    const passcode = getPanPasscode(url);
+    /* legacy extraction replaced below */
+    const pwdMatch = null;
+
     const uc = isUC;
     const api = uc ? "https://pc-api.uc.cn/1/clouddrive" : "https://drive-pc.quark.cn/1/clouddrive";
     const referer = uc ? "https://drive.uc.cn" : "https://pan.quark.cn";
@@ -544,7 +558,7 @@ class LG4KZone {
     const tokenData = await this.panRequest(api + "/share/sharepage/token?__t=" + Date.now(), {
       method:"POST",headers:common,body:JSON.stringify({pwd_id:pwdId,passcode})
     });
-    const stoken = text((tokenData.data || {}).stoken);
+    const stoken = text(isPlainObject(tokenData.data) ? tokenData.data.stoken : "");
     if (!stoken) return null;
     const files = [], seenFiles = new Set(), seenDirs = new Set();
     const walk = async (dir, depth) => {
