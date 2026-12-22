@@ -10,6 +10,37 @@ const K4_HOST = /(?:^|\.)(?:ym4kjx|hd4kjx|sd4kjx|mm4kjx|mv4kjx|vk4kjx)\.lyyyt(?:
 const CLOUD_HOST = /(?:cmecloud\.cn|pan\.wo\.cn|telecomjs\.com|189\.cn|yuntong\.pan|wo\.cn)$/i;
 const DROP_WORDS = ["无损音乐","音乐","专辑","MV"];
 const PREFIX = "lg4k:";
+const PAN_SEARCH_SITES = [
+  {id:"盘搜", type:"pansou", url:"https://pansou.noisework.cn"},
+  {id:"即刻", type:"jike", url:"https://api.uuuka.com"},
+  {id:"趣盘", type:"qupan", url:"https://b.funletu.com"}
+];
+const PAN_PREFIX = "lgpan:";
+const PAN_TYPES = [
+  ["UC", /https?:\\/\\/drive\\.uc\\.cn\\/s\\//i],
+  ["夸克", /https?:\\/\\/pan\\.quark\\.cn\\/s\\//i],
+  ["小飞机", /https?:\\/\\/share\\.feijipan\\.com\\/s\\//i],
+  ["蓝奏", /https?:\\/\\/[a-z0-9.-]*lanzou[a-z]*\\.(?:com|net|org|cn)\\//i],
+  ["移动云盘", /https?:\\/\\/yun\\.139\\.com\\/shareweb\\//i]
+];
+function panType(url) {
+  for (const [name, rx] of PAN_TYPES) if (rx.test(String(url || ""))) return name;
+  return "";
+}
+function panWithPwd(url, pwd) {
+  let u = String(url || "").trim(), p = String(pwd || "").trim();
+  if (!u || !p || /[?&](?:pwd|password|passcode)=/i.test(u)) return u;
+  return u + (u.includes("?") ? "&" : "?") + "pwd=" + encodeURIComponent(p);
+}
+function panCard(url, title, source, pwd, seen) {
+  const u = panWithPwd(url, pwd), kind = panType(u);
+  if (!u || !kind || seen.has(u)) return null;
+  seen.add(u);
+  return {vod_id:PAN_PREFIX + encodeURIComponent(u) + "?title=" + encodeURIComponent(String(title || "")),
+    vod_name:String(title || "").replace(/<\\/?em>/g,"").trim() || kind + "分享",
+    vod_pic:"", vod_remarks:kind + " · " + source};
+}
+
 const API_HEADERS = {"User-Agent":"okhttp/4.12.0","Accept-Encoding":"identity"};
 const PLAY_HEADERS = {"User-Agent":"Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36","Accept":"*/*"};
 
@@ -111,7 +142,85 @@ class LG4KZone {
     };
   }
 
-  async searchContent(key, quick, pg = "1") {
+
+  async panSearch(key, pg) {
+    const query = text(key);
+    if (!query) return [];
+    const page = Math.max(1, parseInt(pg || "1",10) || 1);
+    const output = [], seen = new Set();
+    for (const site of PAN_SEARCH_SITES) {
+      try {
+        let data = {};
+        if (site.type === "pansou") {
+          const response = await req(site.url + "/api/search?kw=" + encodeURIComponent(query), {
+            headers:API_HEADERS, timeout:10000, callTimeout:12000
+          });
+          if (response.error) continue;
+          data = JSON.parse(text(response.content));
+          const groups = (data.data || {}).merged_by_type || {};
+          for (const group of Object.values(groups)) {
+            for (const item of (Array.isArray(group) ? group : [])) {
+              const card = panCard(item.url, item.note || query, site.id, item.password, seen);
+              if (card) output.push(card);
+              if (output.length >= 40) break;
+            }
+            if (output.length >= 40) break;
+          }
+        } else if (site.type === "jike") {
+          const response = await req(site.url + "/api/search?keyword=" + encodeURIComponent(query) + "&limit=50", {
+            headers:API_HEADERS, timeout:10000, callTimeout:12000
+          });
+          if (response.error) continue;
+          data = JSON.parse(text(response.content));
+          const items = (data.data || {}).items || [];
+          for (const item of items) {
+            const card = panCard(item.source_link, item.title || query, site.id, "", seen);
+            if (card) output.push(card);
+            if (output.length >= 40) break;
+          }
+        } else if (site.type === "qupan") {
+          // Qupan uses a JSON POST endpoint. Keep it separate from GET adapters;
+          // only accept a response when the runtime returns a valid JSON body.
+          const response = await req(site.url + "/search", {
+            method:"POST",
+            headers:{...API_HEADERS,"Content-Type":"application/json","Origin":site.url,"Referer":site.url+"/search"},
+            body:JSON.stringify({keyword:query,categoryid:0,filetypeid:1,courseid:1,page,pageSize:15,sortBy:"sort",order:"desc",offset:0}),
+            timeout:10000, callTimeout:12000
+          });
+          if (response.error) continue;
+          data = JSON.parse(text(response.content));
+          if (Number(data.code) !== 200) continue;
+          for (const item of ((data.data || {}).list || [])) {
+            const card = panCard(item.url, item.title || query, site.id, "", seen);
+            if (card) output.push(card);
+            if (output.length >= 40) break;
+          }
+        }
+      } catch (_) {}
+      if (output.length >= 40) break;
+    }
+    return output;
+  }
+
+  panDetail(id) {
+    const raw = text(id).slice(PAN_PREFIX.length);
+    const split = raw.indexOf("?title=");
+    const encodedUrl = split >= 0 ? raw.slice(0,split) : raw;
+    const encodedTitle = split >= 0 ? raw.slice(split + 7) : "";
+    let url = "", title = "";
+    try { url = decodeURIComponent(encodedUrl); } catch (_) { url = encodedUrl; }
+    try { title = decodeURIComponent(encodedTitle); } catch (_) { title = encodedTitle; }
+    const kind = panType(url);
+    if (!url || !kind) return {list:[]};
+    return {list:[{
+      vod_id:id, vod_name:title || kind + "分享资源", vod_pic:"",
+      vod_remarks:kind + "分享链接",
+      vod_content:"此条目来自网盘聚合搜索。当前适配层已提取分享链接；能否直接播放取决于客户端是否支持该网盘分享链接解析。",
+      vod_play_from:kind + "分享链接",
+      vod_play_url:"打开分享链接$" + url
+    }]};
+  }
+\n  async searchContent(key, quick, pg = "1") {
     const page = String(pg || "1");
     const data = await this.api("search", {text:text(key), pg:page});
     return {
@@ -158,6 +267,7 @@ class LG4KZone {
 
   async detailContent(ids) {
     const id = Array.isArray(ids) ? ids[0] : ids;
+    if (text(id).startsWith(PAN_PREFIX)) return this.panDetail(text(id));
     const rawId = text(id).startsWith(PREFIX) ? text(id).slice(PREFIX.length) : text(id);
     const cacheKey = "detail:" + rawId;
     const cached = this.detailCache.get(cacheKey);
