@@ -26,6 +26,18 @@
         "quark_cookie": "",
         "fast": "1"
       }
+    },
+    {
+      "key": "k4zone_tvbox_js",
+      "name": "4K专区（通用TVBox JS）",
+      "type": 3,
+      "api": "https://raw.githubusercontent.com/luo1762531/LG-TV-Player/feature/tvbox-gulu4k-interface/tvbox/js/4kzone-tvbox.js",
+      "group": "4K",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "changeable": 1,
+      "ext": {}
     }
   ]
 }
