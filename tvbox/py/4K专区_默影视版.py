@@ -1369,7 +1369,7 @@ class FeijipanDrive:
         if not isinstance(data, dict) or str(data.get("status")) not in ("0", "None"):
             return []
         out = []
-        for grp in self._k4_rows(data):
+        for grp in (data.get("list") or []):
             for f in (grp.get("fileList") or []):
                 out.append({"file_name": f.get("fileName") or f.get("fileId"),
                             "fid": f.get("fileId"), "size": f.get("fileSize"),
@@ -4550,7 +4550,7 @@ class Spider(PanSpider):
             name = str(it.get("type_name", it.get("typeName", it.get("name", "")))).strip()
             if not tid or not name or tid in seen:
                 continue
-            if len(name) <= 2 and re.match(r"^[\\u2460-\\u2473\\s]+$", name):
+            if len(name) <= 2 and re.match(r"^[\u2460-\u2473\s]+$", name):
                 continue
             if any(w in name for w in K4_DROP_WORDS):
                 continue
