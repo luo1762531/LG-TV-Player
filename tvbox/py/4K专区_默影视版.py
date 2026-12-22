@@ -5006,9 +5006,9 @@ class Spider(PanSpider):
         return {"parse": 0, "url": url or "", "header": headers}
 
     def _k4_resolve(self, raw):
-        """4K 片源 → 云盘直链：解析口级联，命中即返回。"""
-        raw = re.sub(r"(lyyyt(?:v|w)\.cn/d/file/)[0-9a-fA-F]*([0-9a-fA-F]{32})(?=/|$|\?)",
-                     r"\1\2", raw, count=1)
+        """并发尝试解析口组合；首个有效云盘直链返回，避免逐个等待超时。"""
+        raw = re.sub(r"(lyyyt(?:v|w)\\.cn/d/file/)[0-9a-fA-F]*([0-9a-fA-F]{32})(?=/|$|\\?)",
+                     r"\\1\\2", raw, count=1)
         quoted = quote(raw, safe="!'()*")
         try:
             parts = raw.split("/", 3)
@@ -5018,23 +5018,48 @@ class Spider(PanSpider):
         headers = dict(K4_API_HEADERS)
         if source_referer:
             headers["Referer"] = source_referer
-        for hi, pid in K4_COMBOS:
+
+        targets = []
+        for hi, parse_id in K4_COMBOS:
             if hi >= len(K4_PARSE_HOSTS):
                 continue
             for scheme in ("https://", "http://"):
+                host = K4_PARSE_HOSTS[hi]
                 target = "%s%s/api/index?appid=10001&videoUrl=%s&parsesId=%d" % (
-                    scheme, K4_PARSE_HOSTS[hi], quoted, pid)
+                    scheme, host, quoted, parse_id)
+                targets.append((host, target))
+
+        def request_one(item):
+            host, target = item
+            try:
+                response = self._k4_sess.get(target, headers=headers, timeout=5)
+                if response.status_code < 200 or response.status_code >= 300:
+                    return ""
+                result = self._k4_decode(response.text)
+                if not result.startswith(("http://", "https://")):
+                    return ""
+                result_host = (result.split("/")[2].split(":")[0] if "//" in result else "").lower()
+                return result if result_host and result_host != host.lower() else ""
+            except Exception:
+                return ""
+
+        pool = ThreadPoolExecutor(max_workers=min(6, len(targets) or 1))
+        futures = [pool.submit(request_one, item) for item in targets]
+        try:
+            for future in as_completed(futures, timeout=7):
                 try:
-                    r = self._k4_sess.get(target, headers=headers, timeout=8)
-                    if r.status_code < 200 or r.status_code >= 300:
-                        continue
-                    got = self._k4_decode(r.text)
-                    if got and got.startswith(("http://", "https://")):
-                        got_host = (got.split("/")[2].split(":")[0] if "//" in got else "").lower()
-                        if got_host != K4_PARSE_HOSTS[hi].lower():
-                            return got
+                    result = future.result()
                 except Exception:
-                    continue
+                    result = ""
+                if result:
+                    for pending in futures:
+                        if not pending.done():
+                            pending.cancel()
+                    return result
+        except Exception:
+            pass
+        finally:
+            pool.shutdown(wait=False)
         return ""
 
     @staticmethod
