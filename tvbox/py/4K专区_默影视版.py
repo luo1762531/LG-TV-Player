@@ -4521,20 +4521,24 @@ class Spider(PanSpider):
 
     @staticmethod
     def _k4_rows(data):
-        """兼容 CMS 把列表放在顶层 list 或 data.list 的两种响应结构。"""
-        if not isinstance(data, dict):
-            return []
-        containers = [data]
-        payload = data.get("data")
-        if isinstance(payload, dict):
-            containers.append(payload)
-        for container in containers:
+        """有限深度展开 CMS 常见包装层，避免把错误页或任意字段误当影片列表。"""
+        queue = [(data, 0)]
+        seen = set()
+        while queue:
+            current, depth = queue.pop(0)
+            if isinstance(current, list):
+                return current
+            if not isinstance(current, dict) or id(current) in seen or depth > 4:
+                continue
+            seen.add(id(current))
             for key in ("list", "rows", "items"):
-                rows = container.get(key)
+                rows = current.get(key)
                 if isinstance(rows, list):
                     return rows
-        if isinstance(payload, list):
-            return payload
+            for key in ("data", "result", "payload", "info"):
+                nested = current.get(key)
+                if isinstance(nested, (dict, list)):
+                    queue.append((nested, depth + 1))
         return []
 
     @staticmethod
@@ -4866,9 +4870,11 @@ class Spider(PanSpider):
         for it in self._k4_rows(data):
             if not isinstance(it, dict):
                 continue
-            if not self._name_like(name, str(it.get("vod_name") or "")):
+            item_name = it.get("vod_name", it.get("name", it.get("title", "")))
+            item_id = it.get("vod_id", it.get("id", it.get("video_id", "")))
+            if not item_id or not self._name_like(name, str(item_name or "")):
                 continue
-            _, groups = self._k4_meta(str(it.get("vod_id")))
+            _, groups = self._k4_meta(str(item_id))
             if groups:
                 return groups[:2]
         return []
