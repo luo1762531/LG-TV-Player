@@ -4502,20 +4502,26 @@ class Spider(PanSpider):
                 r = self._k4_sess.get("%s/api.php/app/%s?%s" % (host, path, q),
                                       headers=K4_API_HEADERS, timeout=7)
                 if r.status_code != 200:
-                    self._k4_api_debug = "%s HTTP %s" % (path, r.status_code)
+                    self._k4_api_debug = "%s %s HTTP %s" % (host, path, r.status_code)
                     continue
-                data = r.json()
+                try:
+                    data = r.json()
+                except Exception as e:
+                    self._k4_api_debug = "%s %s JSON解析失败=%s" % (host, path, type(e).__name__)
+                    continue
                 if not isinstance(data, dict):
-                    self._k4_api_debug = "%s 响应不是JSON对象" % path
+                    self._k4_api_debug = "%s %s 响应不是JSON对象" % (host, path)
                     continue
                 code = data.get("code")
-                if code is not None and str(code) not in ("0", "1", "200", "success", "SUCCESS"):
-                    self._k4_api_debug = "%s 业务码=%s" % (path, code)
+                code_text = str(code).strip().lower() if code is not None else ""
+                if code_text and code_text not in ("0", "1", "200", "success"):
+                    self._k4_api_debug = "%s %s 业务码=%s" % (host, path, code_text[:32])
                     continue
-                self._k4_api_debug = "%s 请求成功，顶层字段=%s" % (path, ",".join(list(data.keys())[:16]))
+                self._k4_api_debug = "%s %s 请求成功，顶层字段=%s" % (
+                    host, path, ",".join(list(data.keys())[:16]))
                 return data
             except Exception as e:
-                self._k4_api_debug = "%s 异常=%s" % (path, str(e)[:120])
+                self._k4_api_debug = "%s %s 异常=%s" % (host, path, type(e).__name__)
                 continue
         return {}
 
@@ -4543,14 +4549,20 @@ class Spider(PanSpider):
 
     @staticmethod
     def _k4_value(data, key, default=None):
-        """分页等元数据兼容顶层与 data 包装层。"""
-        if not isinstance(data, dict):
-            return default
-        if data.get(key) is not None:
-            return data.get(key)
-        payload = data.get("data")
-        if isinstance(payload, dict) and payload.get(key) is not None:
-            return payload.get(key)
+        """分页元数据兼容 data/result/payload 等有限嵌套包装。"""
+        queue = [(data, 0)]
+        seen = set()
+        while queue:
+            current, depth = queue.pop(0)
+            if not isinstance(current, dict) or id(current) in seen or depth > 4:
+                continue
+            seen.add(id(current))
+            if current.get(key) is not None:
+                return current.get(key)
+            for child_key in ("data", "result", "payload", "info"):
+                child = current.get(child_key)
+                if isinstance(child, dict):
+                    queue.append((child, depth + 1))
         return default
 
     def _k4_classes(self):
