@@ -4841,7 +4841,9 @@ class Spider(PanSpider):
                 return
             if isinstance(value, dict):
                 source_url = (value.get("url") or value.get("play_url") or value.get("playUrl") or
-                              value.get("link") or value.get("src") or value.get("vod_url"))
+                              value.get("video_url") or value.get("videoUrl") or value.get("m3u8") or
+                              value.get("link") or value.get("src") or value.get("vod_url") or
+                              value.get("file") or value.get("play"))
                 if source_url:
                     add_source(value.get("name") or value.get("code") or value.get("from") or label or "4K线路",
                                source_url, depth + 1)
@@ -4856,7 +4858,9 @@ class Spider(PanSpider):
         add_source("4K线路", players)
         self._k4_meta_debug = "影片字段=%s；播放字段=%s；候选源数=%s" % (
             ",".join(list(item.keys())[:24]),
-            ",".join(k for k in ("vod_url_with_player", "vodUrlWithPlayer", "player_list", "players") if item.get(k)),
+            ",".join(k for k in ("vod_url_with_player", "vodUrlWithPlayer", "player_list",
+                                  "playerList", "play_list", "playList", "players",
+                                  "vod_play_url", "play_url") if item.get(k)),
             len(sources))
         if not sources:
             from_value = str(vod.get("vod_play_from") or vod.get("play_from") or vod.get("from") or "")
@@ -5030,6 +5034,7 @@ class Spider(PanSpider):
                     parsed = urlsplit(play_url)
                     if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
                         continue
+                    _ = parsed.port
                 except Exception:
                     continue
                 valid.append(text)
@@ -5073,7 +5078,9 @@ class Spider(PanSpider):
     def playerContent(self, flag, play_id, vipFlags):
         pid = str(play_id or "")
         if pid.startswith(K4_PREFIX):
-            return self._k4_play(pid[len(K4_PREFIX):])
+            while pid.startswith(K4_PREFIX):
+                pid = pid[len(K4_PREFIX):]
+            return self._k4_play(pid)
         return super().playerContent(flag, play_id, vipFlags)
 
     def _k4_play(self, raw):
@@ -5082,6 +5089,7 @@ class Spider(PanSpider):
             parsed_raw = urlsplit(raw)
             if parsed_raw.scheme.lower() not in ("http", "https") or not parsed_raw.hostname:
                 raise ValueError("invalid media URL")
+            _ = parsed_raw.port
         except Exception:
             return {"parse": 0, "url": "", "header": dict(K4_PLAY_HEADERS)}
         headers = dict(K4_PLAY_HEADERS)
@@ -5105,10 +5113,11 @@ class Spider(PanSpider):
         quoted = quote(raw, safe="!'()*")
         try:
             source_parts = urlsplit(raw)
+            _ = source_parts.port
             source_referer = ("%s://%s/" % (source_parts.scheme, source_parts.netloc)
                               if source_parts.scheme in ("http", "https") and source_parts.hostname else "")
         except Exception:
-            source_referer = ""
+            return ""
         headers = dict(K4_API_HEADERS)
         if source_referer:
             headers["Referer"] = source_referer
