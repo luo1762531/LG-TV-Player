@@ -193,7 +193,7 @@ class LG4KZone {
           const response = await req(site.url + "/search", {
             method:"POST",
             headers:{...API_HEADERS,"Content-Type":"application/json","Origin":site.url,"Referer":site.url+"/search"},
-            body:JSON.stringify({keyword:query,categoryid:0,filetypeid:1,courseid:1,page,pageSize:15,sortBy:"sort",order:"desc",offset:0}),
+            body:JSON.stringify({keyword:query,categoryid:0,filetypeid:1,courseid:1,page,pageSize:15,sortBy:"sort",order:"desc",offset:(page-1)*15}),
             timeout:10000, callTimeout:12000
           });
           if (response.error) continue;
