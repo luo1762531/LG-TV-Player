@@ -4879,7 +4879,13 @@ class Spider(PanSpider):
             for pair in pairs:
                 ep_name, ep_url = pair.split("$", 1)
                 ep_url = ep_url.strip()
-                if ep_url.startswith(("http://", "https://")):
+                try:
+                    parsed_ep = urlsplit(ep_url)
+                    _ = parsed_ep.port
+                    valid_ep = parsed_ep.scheme.lower() in ("http", "https") and bool(parsed_ep.hostname)
+                except Exception:
+                    valid_ep = False
+                if valid_ep:
                     eps.append("%s$%s%s" % (ep_name.strip(), K4_PREFIX, ep_url))
             if not eps:
                 continue
