@@ -82,11 +82,20 @@ function encodeQuery(obj) {
   return Object.keys(obj).map(k => encodeURIComponent(k)+"="+encodeURIComponent(text(obj[k]))).join("&");
 }
 function decode4k(body) {
-  let value = text(body);
+  let value = text(body).replace(/\\\\\//g, "/");
   if (value.startsWith("{")) {
-    try { const o = JSON.parse(value); value = text(o.url || o.playUrl); } catch (_) { return ""; }
+    try {
+      const o = JSON.parse(value);
+      const d = isPlainObject(o.data) ? o.data : {};
+      value = text(o.url || o.playUrl || o.play_url || o.link || d.url || d.playUrl || d.play_url || d.link);
+    } catch (_) { return ""; }
   }
-  if (!value.startsWith("http")) return "";
+  if (!/^https?:\\/\\//i.test(value)) {
+    const match = value.match(/https?:\\/\\/[^\\s"'<>]+(?:m3u8|mp4|mkv)(?:\\?[^\\s"'<>]*)?/i) ||
+      value.match(/<source[^>]+src=['"]([^'"]+)/i) || value.match(/<video[^>]+src=['"]([^'"]+)/i);
+    value = match ? text(match[1] || match[0]) : "";
+  }
+  if (!/^https?:\\/\\//i.test(value)) return "";
   const marker = "https://baidu.con/";
   if (!value.startsWith(marker)) return value;
   const rest = value.slice(marker.length);
@@ -95,7 +104,7 @@ function decode4k(body) {
   try {
     const plain = aesX("AES/CBC", false, rest.slice(16), true, key, key, false);
     const out = text(plain);
-    return out.startsWith("http") ? out : "";
+    return /^https?:\\/\\//i.test(out) ? out : "";
   } catch (_) { return ""; }
 }
 
@@ -787,22 +796,31 @@ class LG4KZone {
     const h = hostOf(raw);
     if (!CLOUD_HOST.test(h)) {
       const encoded = encodeURIComponent(raw);
+      const sourceReferer = (() => { try { return new URL(raw).origin + "/"; } catch (_) { return ""; } })();
+      let resolved = "";
       for (const [hostIndex, parseId] of PARSE_COMBOS) {
         const host = PARSE_HOSTS[hostIndex];
-        const target = "http://" + host + "/api/index?appid=10001&videoUrl=" + encoded + "&parsesId=" + parseId;
-        try {
-          const response = await req(target,{headers:API_HEADERS,timeout:25000,callTimeout:28000});
-          if (response.error || Number(response.code) < 200 || Number(response.code) >= 300) continue;
-          const decoded = decode4k(response.content);
-          if (decoded) { url = decoded; break; }
-        } catch (_) {}
+        for (const scheme of ["https://","http://"]) {
+          const target = scheme + host + "/api/index?appid=10001&videoUrl=" + encoded + "&parsesId=" + parseId;
+          try {
+            const response = await req(target,{headers:{...API_HEADERS,Referer:sourceReferer},timeout:25000,callTimeout:28000});
+            if (response.error || Number(response.code) < 200 || Number(response.code) >= 300) continue;
+            resolved = decode4k(response.content);
+            if (resolved && isHttpUrl(resolved) && hostOf(resolved) !== host) break;
+            resolved = "";
+          } catch (_) {}
+        }
+        if (resolved) break;
       }
+      if (resolved) url = resolved;
     }
     if (!url || url === raw && !CLOUD_HOST.test(h))
       return {parse:0,url:"",msg:"4K线路暂时无法换链，请切换线路或稍后重试"};
     this.playCache.set(raw,{time:Date.now(),url});
     pruneCache(this.playCache,200);
-    return {parse:0,url,header:PLAY_HEADERS};
+    let playHeaders = {...PLAY_HEADERS};
+    try { playHeaders.Referer = new URL(raw).origin + "/"; } catch (_) {}
+    return {parse:0,url,header:playHeaders};
   }
 
   async destroy() {
