@@ -4625,7 +4625,7 @@ class Spider(PanSpider):
         out = []
         try:                                  # 影探：命中快，排前面
             data = self._k4_api("search", {"text": str(key or ""), "pg": str(pg or 1)})
-            out += [self._k4_vod(x) for x in self._k4_rows(data) if isinstance(x, dict)]
+            out += [v for x in self._k4_rows(data) if isinstance(x, dict) for v in [self._k4_vod(x)] if v]
         except Exception:
             pass
         try:                                  # 网盘：多站聚合，慢但资源全
@@ -4633,8 +4633,17 @@ class Spider(PanSpider):
             out += [x for x in (r.get("list") or []) if isinstance(x, dict)]
         except Exception:
             pass
-        return {"list": out, "page": int(pg or 1) if str(pg or "1").isdigit() else 1,
-                "pagecount": 9999, "limit": max(1, len(out)), "total": len(out)}
+        # 同一影片可能同时命中 CMS 多个列表，按站点ID去重，避免遥控器列表重复。
+        unique, seen = [], set()
+        for item in out:
+            if not isinstance(item, dict):
+                continue
+            key_id = str(item.get("vod_id") or "")
+            if key_id and key_id not in seen:
+                seen.add(key_id)
+                unique.append(item)
+        return {"list": unique, "page": int(pg or 1) if str(pg or "1").isdigit() else 1,
+                "pagecount": 9999, "limit": max(1, len(unique)), "total": len(unique)}
 
     # ================= 详情：影探 4K + 网盘同名 → 合并测速，快的排前面 =================
     def detailContent(self, array):
