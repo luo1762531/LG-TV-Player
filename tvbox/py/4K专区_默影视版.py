@@ -4771,7 +4771,10 @@ class Spider(PanSpider):
 
     def _k4_meta(self, vid):
         """影探单片的元信息 + 可换链的 4K 线路组（分集剧残缺线路直接剔除）"""
-        data = self._k4_api("video_detail", {"id": str(vid)})
+        vid = str(vid or "")
+        while vid.startswith(K4_PREFIX):
+            vid = vid[len(K4_PREFIX):]
+        data = self._k4_api("video_detail", {"id": vid})
         # 对详情包装层做有限广度遍历，兼容 data.result.data.vod 等变体。
         queue = [(data.get("data"), 0), (data, 0)]
         item = None
