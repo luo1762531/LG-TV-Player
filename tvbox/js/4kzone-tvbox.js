@@ -28,7 +28,7 @@ function panType(url) {
   return "";
 }
 function isPanVideoName(name) {
-  return /\.(?:mp4|mkv|avi|mov|m4v|ts|wmv|flv|webm|m3u8|mpg|mpeg|3gp|3g2|m2ts|mts|vob|ogv|asf)$/i.test(text(name));
+  return /\.(?:mp4|mkv|avi|mov|m4v|ts|wmv|flv|webm|m3u8|mpg|mpeg|3gp|3g2|m2ts|mts|vob|ogv|asf|iso|rmvb|strm|tp|f4v)$/i.test(text(name));
 }
 function panWithPwd(url, pwd) {
   let u = String(url || "").trim(), p = String(pwd || "").trim();
@@ -199,6 +199,7 @@ class LG4KZone {
           const groups = isPlainObject(data.data) && isPlainObject(data.data.merged_by_type) ? data.data.merged_by_type : {};
           for (const group of Object.values(groups)) {
             for (const item of (Array.isArray(group) ? group : [])) {
+              if (!isPlainObject(item)) continue;
               const card = panCard(item.url, item.note || query, site.id, item.password, seen);
               if (card) output.push(card);
               if (output.length >= 40) break;
@@ -213,6 +214,7 @@ class LG4KZone {
           data = JSON.parse(text(response.content));
           const items = isPlainObject(data.data) && Array.isArray(data.data.items) ? data.data.items : [];
           for (const item of items) {
+            if (!isPlainObject(item)) continue;
             const card = panCard(item.source_link, item.title || query, site.id, "", seen);
             if (card) output.push(card);
             if (output.length >= 40) break;
@@ -230,6 +232,7 @@ class LG4KZone {
           data = JSON.parse(text(response.content));
           if (Number(data.code) !== 200) continue;
           for (const item of (isPlainObject(data.data) && Array.isArray(data.data.list) ? data.data.list : [])) {
+            if (!isPlainObject(item)) continue;
             const card = panCard(item.url, item.title || query, site.id, "", seen);
             if (card) output.push(card);
             if (output.length >= 40) break;
@@ -736,6 +739,7 @@ class LG4KZone {
     const cacheKey = "detail:" + rawId;
     const cached = this.detailCache.get(cacheKey);
     if (cached && Date.now() - cached.time < 300000) return {list:[cached.vod]};
+    if (cached) this.detailCache.delete(cacheKey);
     const result = await this.meta(rawId);
     if (!result) return {list:[]};
     const vod = result.vod;
@@ -778,6 +782,7 @@ class LG4KZone {
     const cached = this.playCache.get(raw);
     if (cached && Date.now() - cached.time < 300000)
       return {parse:0,url:cached.url,header:PLAY_HEADERS};
+    if (cached) this.playCache.delete(raw);
     let url = raw;
     const h = hostOf(raw);
     if (!CLOUD_HOST.test(h)) {
