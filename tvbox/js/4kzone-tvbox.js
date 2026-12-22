@@ -1,6 +1,6 @@
 // LG 4K Zone - generic TVBox QuickJS adapter
 // Migrated first stage: 4K CMS home/category/search/detail/play.
-// Pan aggregation is intentionally kept in the original Python Spider until ported.
+// Pan aggregation and first-stage UC/Quark anonymous link resolution.
 // Uses the generic TVBox QuickJS globals: req() and aesX().
 
 const CMS_HOSTS = ["http://fkcms.lyyytv.cn", "http://cms.lyyytv.cn"];
@@ -237,18 +237,23 @@ class LG4KZone {
     const walk = async (dir, depth) => {
       if (depth > 5 || files.length >= 80) return;
       const pr = uc ? "UCBrowser" : "ucpro";
-      const fr = uc ? "pc" : "pc";
-      const endpoint = api + "/share/sharepage/detail?pr=" + pr + "&fr=" + fr +
-        "&pwd_id=" + encodeURIComponent(pwdId) + "&stoken=" + encodeURIComponent(stoken) +
-        "&pdir_fid=" + encodeURIComponent(dir) + "&force=0&_page=1&_size=50&_sort=file_type%3Aasc%2Cfile_name%3Aasc";
-      const listing = await this.panRequest(endpoint,{headers:common});
-      for (const item of ((listing.data || {}).list || [])) {
-        if (item.dir) { await walk(text(item.fid || "0"),depth+1); }
-        else if (item.file && (Number(item.category) === 1 || Number(item.category) === 2 ||
-          /\.(?:mp4|mkv|avi|mov|m4v|ts|wmv|flv|webm)$/i.test(text(item.file_name)))) {
-          files.push(item);
-          if (files.length >= 80) break;
+      for (let page = 1; page <= 5 && files.length < 80; page++) {
+        const endpoint = api + "/share/sharepage/detail?pr=" + pr + "&fr=pc" +
+          "&pwd_id=" + encodeURIComponent(pwdId) + "&stoken=" + encodeURIComponent(stoken) +
+          "&pdir_fid=" + encodeURIComponent(dir) + "&force=0&_page=" + page +
+          "&_size=50&_sort=file_type%3Aasc%2Cfile_name%3Aasc";
+        const listing = await this.panRequest(endpoint,{headers:common});
+        const items = ((listing.data || {}).list || []);
+        if (!items.length) break;
+        for (const item of items) {
+          if (item.dir) await walk(text(item.fid || "0"),depth+1);
+          else if (item.file && (Number(item.category) === 1 || Number(item.category) === 2 ||
+            /\.(?:mp4|mkv|avi|mov|m4v|ts|wmv|flv|webm)$/i.test(text(item.file_name)))) {
+            files.push(item);
+            if (files.length >= 80) break;
+          }
         }
+        if (items.length < 50) break;
       }
     };
     await walk("0",0);
