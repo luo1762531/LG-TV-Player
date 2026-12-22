@@ -4681,32 +4681,63 @@ class Spider(PanSpider):
         """影探单片的元信息 + 可换链的 4K 线路组（分集剧残缺线路直接剔除）"""
         data = self._k4_api("video_detail", {"id": str(vid)})
         item = data.get("data")
+        if isinstance(item, list):
+            item = next((x for x in item if isinstance(x, dict)), None)
+        if not isinstance(item, dict):
+            rows = data.get("list") or []
+            item = next((x for x in rows if isinstance(x, dict)), None)
         if not isinstance(item, dict):
             return None, []
         vod = {k: v for k, v in item.items() if k != "vod_url_with_player"}
         sources = []
+
+        def add_source(label, value, depth=0):
+            if depth > 5 or value is None:
+                return
+            if isinstance(value, str):
+                raw = value.strip()
+                if not raw:
+                    return
+                try:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, (dict, list)):
+                        add_source(label, parsed, depth + 1)
+                        return
+                except Exception:
+                    pass
+                if "://" in raw and ("$" in raw or raw.startswith(("http://", "https://"))):
+                    sources.append((str(label or "4K线路"), raw))
+                return
+            if isinstance(value, list):
+                for index, child in enumerate(value):
+                    add_source(label or ("线路%d" % (index + 1)), child, depth + 1)
+                return
+            if isinstance(value, dict):
+                source_url = (value.get("url") or value.get("play_url") or value.get("playUrl") or
+                              value.get("link") or value.get("src") or value.get("vod_url"))
+                if source_url:
+                    add_source(value.get("name") or value.get("code") or value.get("from") or label or "4K线路",
+                               source_url, depth + 1)
+                    return
+                for key, child in value.items():
+                    add_source(key if not label else label, child, depth + 1)
+
         players = (item.get("vod_url_with_player") or item.get("vodUrlWithPlayer") or
                    item.get("player_list") or item.get("players"))
-        if isinstance(players, str):
-            try:
-                players = json.loads(players)
-            except Exception:
-                players = []
-        if isinstance(players, dict):
-            players = list(players.values())
-        if isinstance(players, list):
-            for p in players:
-                if not isinstance(p, dict):
-                    continue
-                source_url = p.get("url") or p.get("play_url") or p.get("playUrl") or p.get("link") or p.get("src")
-                if source_url:
-                    sources.append((str(p.get("name") or p.get("code") or p.get("from") or "4K线路").strip(),
-                                    str(source_url)))
+        add_source("4K线路", players)
         if not sources:
-            froms = str(vod.get("vod_play_from") or vod.get("play_from") or vod.get("from") or "").split("$$")
-            gs = str(vod.get("vod_play_url") or vod.get("play_url") or vod.get("urls") or "").split("$$")
-            for i, g in enumerate(gs):
-                sources.append((froms[i] if i < len(froms) else "线路%d" % (i + 1), g))
+            from_value = str(vod.get("vod_play_from") or vod.get("play_from") or vod.get("from") or "")
+            url_value = str(vod.get("vod_play_url") or vod.get("play_url") or vod.get("urls") or "")
+            def split_groups(value):
+                if "$$" in value:
+                    return value.split("$$")
+                if "$" in value:
+                    return value.split("$")
+                return [value] if value else []
+            froms, gs = split_groups(from_value), split_groups(url_value)
+            for i, group in enumerate(gs):
+                label = froms[i].strip("$ ") if i < len(froms) else "线路%d" % (i + 1)
+                sources.append((label or ("线路%d" % (i + 1)), group.strip("$ ")))
         groups = []
         for name, group in sources:
             group_text = str(group or "").strip()
