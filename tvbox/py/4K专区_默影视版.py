@@ -4503,7 +4503,7 @@ class Spider(PanSpider):
                 if not isinstance(data, dict):
                     continue
                 code = data.get("code")
-                if code is not None and str(code) not in ("1", "200"):
+                if code is not None and str(code) not in ("0", "1", "200", "success", "SUCCESS"):
                     continue
                 return data
             except Exception:
