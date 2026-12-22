@@ -730,9 +730,9 @@ class LG4KZone {
       for (const pair of pairs) {
         const pos = pair.indexOf("$");
         const name = pair.slice(0,pos).trim(), url = pair.slice(pos+1).trim();
-        if (url && is4k(url)) eps.push(name + "$" + PREFIX + url);
+        if (url && isHttpUrl(url)) eps.push(name + "$" + PREFIX + url);
       }
-      if (!eps.length || (pairs.length > 1 && eps.length === 1)) continue;
+      if (!eps.length) continue;
       let line = label.replace(/[$#]/g," ").trim() || "高码云";
       if (!line.toUpperCase().includes("4K")) line = "4K·" + line;
       groups.push([line,eps]);
