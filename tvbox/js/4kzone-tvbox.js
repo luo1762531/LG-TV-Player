@@ -740,7 +740,7 @@ class LG4KZone {
     }
     const groups = [];
     for (const [label, raw] of sources) {
-      const pairs = raw.split("#").filter(x => x.includes("$"));
+      const pairs = raw.includes("$") ? raw.split("#").filter(x => x.includes("$")) : (isHttpUrl(raw) ? [label + "$" + raw] : []);
       const eps = [];
       for (const pair of pairs) {
         const pos = pair.indexOf("$");
