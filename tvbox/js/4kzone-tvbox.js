@@ -821,7 +821,7 @@ class LG4KZone {
         for (const scheme of ["https://","http://"]) {
           const target = scheme + host + "/api/index?appid=10001&videoUrl=" + encoded + "&parsesId=" + parseId;
           try {
-            const response = await req(target,{headers:{...API_HEADERS,Referer:sourceReferer},timeout:25000,callTimeout:28000});
+            const response = await req(target,{headers:{...API_HEADERS,Referer:sourceReferer},timeout:8000,callTimeout:10000});
             if (response.error || Number(response.code) < 200 || Number(response.code) >= 300) continue;
             resolved = decode4k(response.content);
             if (resolved && isHttpUrl(resolved) && hostOf(resolved) !== host) break;
