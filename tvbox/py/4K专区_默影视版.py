@@ -4929,42 +4929,67 @@ class Spider(PanSpider):
             if len(self._k4_play_cache) > 200:
                 for k in list(self._k4_play_cache.keys())[:100]:
                     self._k4_play_cache.pop(k, None)
-        return {"parse": 0, "url": url or "", "header": dict(K4_PLAY_HEADERS)}
+        headers = dict(K4_PLAY_HEADERS)
+        try:
+            headers["Referer"] = raw.split("/", 3)[0] + "//" + raw.split("/", 3)[2] + "/"
+        except Exception:
+            pass
+        return {"parse": 0, "url": url or "", "header": headers}
 
     def _k4_resolve(self, raw):
         """4K 片源 → 云盘直链：解析口级联，命中即返回。"""
         raw = re.sub(r"(lyyyt(?:v|w)\.cn/d/file/)[0-9a-fA-F]*([0-9a-fA-F]{32})(?=/|$|\?)",
                      r"\1\2", raw, count=1)
         quoted = quote(raw, safe="!'()*")
+        try:
+            parts = raw.split("/", 3)
+            source_referer = parts[0] + "//" + parts[2] + "/" if len(parts) >= 3 else ""
+        except Exception:
+            source_referer = ""
+        headers = dict(K4_API_HEADERS)
+        if source_referer:
+            headers["Referer"] = source_referer
         for hi, pid in K4_COMBOS:
             if hi >= len(K4_PARSE_HOSTS):
                 continue
-            target = "http://%s/api/index?appid=10001&videoUrl=%s&parsesId=%d" % (
-                K4_PARSE_HOSTS[hi], quoted, pid)
-            for rnd in range(2):
-                if rnd:
-                    time.sleep(0.3)
-                try:
-                    r = self._k4_sess.get(target, headers=K4_API_HEADERS, timeout=25)
-                    got = self._k4_decode(r.text)
-                    if got:
-                        return got
-                except Exception:
-                    continue
+            for scheme in ("https://", "http://"):
+                target = "%s%s/api/index?appid=10001&videoUrl=%s&parsesId=%d" % (
+                    scheme, K4_PARSE_HOSTS[hi], quoted, pid)
+                for rnd in range(2):
+                    if rnd:
+                        time.sleep(0.3)
+                    try:
+                        r = self._k4_sess.get(target, headers=headers, timeout=25)
+                        if r.status_code < 200 or r.status_code >= 300:
+                            continue
+                        got = self._k4_decode(r.text)
+                        if got and got.startswith(("http://", "https://")):
+                            got_host = (got.split("/")[2].split(":")[0] if "//" in got else "").lower()
+                            if got_host != K4_PARSE_HOSTS[hi].lower():
+                                return got
+                    except Exception:
+                        continue
         return ""
 
     @staticmethod
     def _k4_decode(body):
-        text = str(body or "").strip()
+        text = str(body or "").strip().replace("\\\\/", "/")
         if not text:
             return ""
         if text.startswith("{"):
             try:
                 obj = json.loads(text)
-                text = str(obj.get("url") or obj.get("playUrl") or "").strip()
+                data = obj.get("data") if isinstance(obj.get("data"), dict) else {}
+                text = str(obj.get("url") or obj.get("playUrl") or obj.get("play_url") or
+                           obj.get("link") or data.get("url") or data.get("playUrl") or
+                           data.get("play_url") or data.get("link") or "").strip()
             except Exception:
                 return ""
-        if not text.startswith("http"):
+        if not text.startswith(("http://", "https://")):
+            match = (re.search(r"https?://[^\\s\"'<>]+(?:m3u8|mp4|mkv)(?:\\?[^\\s\"'<>]*)?", text, re.I) or
+                     re.search(r"<(?:source|video)[^>]+src=['\"]([^'\"]+)", text, re.I))
+            text = (match.group(1) if match and match.lastindex else match.group(0)) if match else ""
+        if not text.startswith(("http://", "https://")):
             return ""
         if text.startswith("https://baidu.con/"):
             rest = text[len("https://baidu.con/"):]
@@ -4975,7 +5000,7 @@ class Spider(PanSpider):
                 cipher = _k4_b64(rest[16:])
                 plain = _k4_unpad(AES.new(key, AES.MODE_CBC, key).decrypt(cipher))
                 result = plain.decode("utf-8", "ignore").strip()
-                return result if result.startswith("http") else ""
+                return result if result.startswith(("http://", "https://")) else ""
             except Exception:
                 return ""
         return text
