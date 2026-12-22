@@ -226,7 +226,9 @@ class LG4KZone {
       });
       if (!response || response.error || Number(response.code) < 200 || Number(response.code) >= 300) return {};
       const body = text(response.content);
-      return body ? JSON.parse(body) : {};
+      if (!body) return {};
+      const data = JSON.parse(body);
+      return data && typeof data === "object" && !Array.isArray(data) ? data : {};
     } catch (_) { return {}; }
   }
 
