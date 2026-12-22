@@ -4929,13 +4929,13 @@ class Spider(PanSpider):
                     scheme, K4_PARSE_HOSTS[hi], quoted, pid)
                 try:
                     r = self._k4_sess.get(target, headers=headers, timeout=8)
-                        if r.status_code < 200 or r.status_code >= 300:
-                            continue
-                        got = self._k4_decode(r.text)
-                        if got and got.startswith(("http://", "https://")):
-                            got_host = (got.split("/")[2].split(":")[0] if "//" in got else "").lower()
-                            if got_host != K4_PARSE_HOSTS[hi].lower():
-                                return got
+                    if r.status_code < 200 or r.status_code >= 300:
+                        continue
+                    got = self._k4_decode(r.text)
+                    if got and got.startswith(("http://", "https://")):
+                        got_host = (got.split("/")[2].split(":")[0] if "//" in got else "").lower()
+                        if got_host != K4_PARSE_HOSTS[hi].lower():
+                            return got
                 except Exception:
                     continue
         return ""
