@@ -193,7 +193,7 @@ class LG4KZone {
         const host = PARSE_HOSTS[hostIndex];
         const target = "http://" + host + "/api/index?appid=10001&videoUrl=" + encoded + "&parsesId=" + parseId;
         try {
-          const response = await this.net.req(target,{headers:API_HEADERS,timeout:25000,callTimeout:28000});
+          const response = await req(target,{headers:API_HEADERS,timeout:25000,callTimeout:28000});
           if (response.error || Number(response.code) < 200 || Number(response.code) >= 300) continue;
           const decoded = decode4k(response.content);
           if (decoded) { url = decoded; break; }
