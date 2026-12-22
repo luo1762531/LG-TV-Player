@@ -219,9 +219,10 @@ class LG4KZone {
 
   yidongB64Encode(value) {
     const key = "PVGDwmcvfs1uV3d1";
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     let iv = "";
-    for (let i=0;i<16;i++) iv += String.fromCharCode(Math.floor(Math.random()*256));
-    const encrypted = aesX("CBC",true,String(value),false,key,iv,true);
+    for (let i=0;i<16;i++) iv += chars.charAt(Math.floor(Math.random()*chars.length));
+    const encrypted = aesX("AES/CBC",true,String(value),false,key,iv,true);
     const raw = iv + atob(encrypted);
     return btoa(raw);
   }
@@ -231,7 +232,7 @@ class LG4KZone {
     const raw = atob(text(value));
     if (raw.length < 32) throw new Error("移动云盘密文长度无效");
     const iv = raw.slice(0,16), cipher = btoa(raw.slice(16));
-    return aesX("CBC",false,cipher,true,key,iv,false);
+    return aesX("AES/CBC",false,cipher,true,key,iv,false);
   }
 
   async yidongPost(path, payload) {
@@ -276,7 +277,7 @@ class LG4KZone {
         if (!data) continue;
         const rows = data.data || {};
         for (const item of (rows.coLst || [])) {
-          const fid = text(item.coID), suffix = text(item.coSuffix);
+          const fid = text(item.coID), suffix = text(item.coSuffix).replace(/^\\./,"").toLowerCase();
           const name = text(item.coName || fid);
           if (fid && (/^(mp4|mkv|mov|m4v|avi|ts|m3u8|flv|webm)$/i.test(suffix) || /\\.(mp4|mkv|mov|m4v|avi|ts|m3u8|flv|webm)$/i.test(name)))
             files.push({fid,name,size:text(item.coSize),linkId});
@@ -296,6 +297,7 @@ class LG4KZone {
     const info = data && data.data && data.data.contentInfo;
     let direct = text(info && (info.presentHURL || info.presentURL || info.presentLURL));
     if (!direct) return null;
+    const masterUrl = direct;
     if (direct.includes(".m3u8")) {
       try {
         const master = await req(direct,{headers:{"User-Agent":"Mozilla/5.0 Firefox/140.0","Referer":"https://yun.139.com/"},timeout:12000,callTimeout:15000});
@@ -308,7 +310,7 @@ class LG4KZone {
         }
         if(best){
           direct = new URL(best,direct).toString();
-          if(!best.includes("?") && master.content && direct.indexOf("?")<0 && text(info.presentURL).includes("?")) direct += "?"+text(info.presentURL).split("?").slice(1).join("?");
+          if(!best.includes("?") && direct.indexOf("?")<0 && masterUrl.includes("?")) direct += "?"+masterUrl.split("?").slice(1).join("?");
         }
       } catch (_) {}
     }
