@@ -92,6 +92,7 @@ function decode4k(body) {
       const code = o && o.code;
       if (code != null && !["0","1","200","success","SUCCESS"].includes(String(code))) return "";
       value = text(o.url || o.playUrl || o.play_url || o.link || o.src ||
+        (typeof o.data === "string" && /^https?:\/\//i.test(o.data) ? o.data : "") ||
         d.url || d.playUrl || d.play_url || d.link || d.src);
     } catch (_) { return ""; }
   }
@@ -109,10 +110,10 @@ function decode4k(body) {
     try {
       const plain = aesX("AES/CBC", false, rest.slice(16), true, key, key, false);
       const out = text(plain);
-      return /^https?:\\/\\//i.test(out) ? out : "";
+      return out.startsWith("http://") || out.startsWith("https://") ? out : "";
     } catch (_) { return ""; }
   }
-  return /^https?:\\/\\//i.test(value) ? value : "";
+  return value.startsWith("http://") || value.startsWith("https://") ? value : "";
 }
 
 class LG4KZone {
