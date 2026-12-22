@@ -4973,7 +4973,7 @@ class Spider(PanSpider):
 
     @staticmethod
     def _k4_decode(body):
-        text = str(body or "").strip().replace("\\\\/", "/")
+        text = str(body or "").strip().replace("\\/", "/")
         if not text:
             return ""
         if text.startswith("{"):
@@ -4986,7 +4986,7 @@ class Spider(PanSpider):
             except Exception:
                 return ""
         if not text.startswith(("http://", "https://")):
-            match = (re.search(r"https?://[^\\s\"'<>]+(?:m3u8|mp4|mkv)(?:\\?[^\\s\"'<>]*)?", text, re.I) or
+            match = (re.search(r"https?://[^\s\"'<>]+(?:m3u8|mp4|mkv)(?:\?[^\s\"'<>]*)?", text, re.I) or
                      re.search(r"<(?:source|video)[^>]+src=['\"]([^'\"]+)", text, re.I))
             text = (match.group(1) if match and match.lastindex else match.group(0)) if match else ""
         if not text.startswith(("http://", "https://")):
