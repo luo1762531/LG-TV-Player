@@ -777,9 +777,11 @@ class LG4KZone {
         const name = value.name || value.player || value.code || value.from || value.flag || label || "4K线路";
         const url = value.url || value.play_url || value.playUrl || value.vod_url || value.vod_play_url || value.link || value.src || value.m3u8;
         if (url != null) { addSource(name, url, depth + 1); return; }
+        // CMS player maps often use arbitrary line names as object keys
+        // (for example "高清", "线路1", or provider names). Traverse every
+        // child like the Python adapter instead of filtering keys by spelling.
         for (const [key,child] of Object.entries(value)) {
-          if (playKeys.includes(key) || /play|url|source|player|线路|播放/i.test(key))
-            addSource(label || key, child, depth + 1);
+          if (child != null) addSource(label || key, child, depth + 1);
         }
       }
     };
