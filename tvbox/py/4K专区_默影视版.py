@@ -4896,7 +4896,8 @@ class Spider(PanSpider):
             eps, seen_episode_urls = [], set()
             for pair in pairs:
                 ep_name, ep_url = pair.split("$", 1)
-                ep_url = ep_url.strip()
+                ep_name = ep_name.strip() or ("第%d集" % (len(eps) + 1))
+                ep_url = ep_url.strip().replace("\\/", "/").replace("&amp;", "&").replace("&#38;", "&")
                 if ep_url in seen_episode_urls:
                     continue
                 seen_episode_urls.add(ep_url)
@@ -5103,7 +5104,7 @@ class Spider(PanSpider):
         return super().playerContent(flag, play_id, vipFlags)
 
     def _k4_play(self, raw):
-        raw = str(raw or "").strip()
+        raw = str(raw or "").strip().replace("\\/", "/").replace("&amp;", "&").replace("&#38;", "&")
         try:
             parsed_raw = urlsplit(raw)
             if parsed_raw.scheme.lower() not in ("http", "https") or not parsed_raw.hostname:
@@ -5127,6 +5128,7 @@ class Spider(PanSpider):
 
     def _k4_resolve(self, raw):
         """并发尝试解析口组合；首个有效云盘直链返回，避免逐个等待超时。"""
+        raw = str(raw or "").strip().replace("\\/", "/").replace("&amp;", "&").replace("&#38;", "&")
         raw = re.sub(r"(lyyyt(?:v|w)\.cn/d/file/)[0-9a-fA-F]*([0-9a-fA-F]{32})(?=/|$|\?)",
                      r"\1\2", raw, count=1)
         quoted = quote(raw, safe="!'()*")
