@@ -997,8 +997,7 @@ class LocalStreamProxy:
                 if out_end < out_start:
                     break
                 wfile.write(data[out_start - block_start:out_end - block_start + 1])
-                wfile.flush()
-                self._cache_drop(it, global_idx)
+                wfile.flush()                self._cache_drop(it, global_idx)
         except Exception:
             pass
         finally:
@@ -1997,8 +1996,7 @@ FILTERS_WEBSHARE = {
              {"n": "台湾", "v": "台湾"}, {"n": "美国", "v": "美国"}, {"n": "韩国", "v": "韩国"},
              {"n": "日本", "v": "日本"}, {"n": "英国", "v": "英国"}, {"n": "泰国", "v": "泰国"},
              {"n": "法国", "v": "法国"}, {"n": "印度", "v": "印度"}, {"n": "西班牙", "v": "西班牙"},
-             {"n": "俄罗斯", "v": "俄罗斯"}, {"n": "加拿大", "v": "加拿大"},
-             {"n": "澳大利亚", "v": "澳大利亚"}, {"n": "意大利", "v": "意大利"},
+             {"n": "俄罗斯", "v": "俄罗斯"}, {"n": "加拿大", "v": "加拿大"},             {"n": "澳大利亚", "v": "澳大利亚"}, {"n": "意大利", "v": "意大利"},
              {"n": "德国", "v": "德国"}, {"n": "其他", "v": "其他"}],
     "year": [{"n": "全部", "v": ""}] + [{"n": str(y), "v": str(y)} for y in range(2026, 1999, -1)],
     "by": [{"n": "最新", "v": "time"}, {"n": "最热", "v": "hits"}, {"n": "高分好评", "v": "score"}],
@@ -2997,8 +2995,7 @@ def garden_category(site, tid, pg, extend):
     if cat and cat != "all" and re.fullmatch(r"[\u4e00-\u9fff]{2,4}", str(cat)):
         q += "&type=" + quote(cat)
     data = _garden_get(site, q)
-    vods = _garden_vods(data or {})
-    # 分类页逐条补海报：并发查 + 6 秒硬时限（缓存命中的秒回，回看翻页不再等待）
+    vods = _garden_vods(data or {})    # 分类页逐条补海报：并发查 + 6 秒硬时限（缓存命中的秒回，回看翻页不再等待）
     if vods:
         names = [v["vod_name"] for v in vods]
         try:
@@ -3997,8 +3994,7 @@ class PanSpider(Spider):
             parts.append(sz)
         me = re.search(r"\.([a-zA-Z0-9]{2,4})$", (fname or "").strip())
         if me:
-            parts.append(me.group(1).upper())    # 文件格式上屏（MKV/MP4…）
-        return "·".join(parts)                   # 紧贴分隔：第17集4K·983M·MKV
+            parts.append(me.group(1).upper())    # 文件格式上屏（MKV/MP4…）        return "·".join(parts)                   # 紧贴分隔：第17集4K·983M·MKV
 
     def _ep_display(self, title, fname, idx, size=0, num=None):
         """长英文发布名不直接上屏：能识别集数就显示"剧名 第N集"；中文短名保留去扩展名；末尾附大小
