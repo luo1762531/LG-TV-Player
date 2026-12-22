@@ -732,7 +732,7 @@ class LG4KZone {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === "object") { addSource(label, parsed, depth + 1); return; }
         } catch (_) {}
-        if (raw.includes("://") && (raw.includes("$") || /^https?:\\/\\//i.test(raw)))
+        if (raw.includes("://") && (raw.includes("$") || raw.startsWith("http://") || raw.startsWith("https://")))
           sources.push([text(label || "4K线路"), raw]);
         return;
       }
@@ -754,7 +754,7 @@ class LG4KZone {
     if (!sources.length) {
       const fromValue = text(vod.vod_play_from || vod.play_from || vod.from);
       const urlValue = text(vod.vod_play_url || vod.play_url || vod.urls);
-      const splitGroups = value => value.includes("$$") ? value.split("$$") : value.includes("$") ? value.split("$") : (value ? [value] : []);
+      const splitGroups = value => value.includes("$" + "$" + "$") ? value.split("$" + "$" + "$") : value.includes("$") ? value.split("$") : (value ? [value] : []);
       const froms = splitGroups(fromValue), groups = splitGroups(urlValue);
       groups.forEach((group,index) => sources.push([text(froms[index] || ("线路"+(index+1))).replace(/^[$ ]+|[$ ]+$/g,""),group.replace(/^[$ ]+|[$ ]+$/g,"")]));
     }
