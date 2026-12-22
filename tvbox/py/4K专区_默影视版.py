@@ -4446,7 +4446,7 @@ class PanSpider(Spider):
 # ===========================================================================
 import base64 as _b64
 
-K4_CMS_HOSTS = ('http://fkcms.lyyytv.cn', 'http://cms.lyyytv.cn')
+K4_CMS_HOSTS = ('http://cmsyt.lyyytv.cn', 'http://fkcms.lyyytv.cn', 'http://cms.lyyytv.cn')
 K4_PARSE_HOSTS = ('4kzj.lyyytv.cn', 'yjy.lyyytv.cn', 'fys.lyyytv.cn')
 K4_COMBOS = ((0, 10), (1, 12), (0, 9), (1, 9), (2, 16), (0, 8))
 K4_HOST_RE = re.compile(
