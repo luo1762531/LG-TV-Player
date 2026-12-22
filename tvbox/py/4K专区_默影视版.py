@@ -5257,7 +5257,8 @@ if __name__ == "__main__":
     print("结果数:", len(rst["list"]), "按站:", by_site)
     if rst["list"]:
         first = rst["list"][0]
-        print("第一条:", first["vod_name"], "|", first["vod_remarks"], "|", first["vod_id"][:80]), re.I)
+        print("第一条:", first["vod_name"], "|", first["vod_remarks"], "|", first["vod_id"][:80])
+, re.I)
 # 剧集分类现在能用了：影探自己的分集剧第 2 集起是加密坏链，但详情页会用同名网盘
 # 资源自动补位，所以剧集分类照常放出；只挡掉纯音频/非影视类目。
 K4_DROP_WORDS = ('无损音乐', '音乐', '专辑', 'MV')
