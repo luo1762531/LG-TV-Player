@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - fongmi
+      - feature/tvbox-gulu4k-interface
 
 permissions:
   contents: read
