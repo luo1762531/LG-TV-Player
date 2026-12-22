@@ -217,7 +217,7 @@ class LG4KZone {
     } catch (_) { return {}; }
   }
 
-  async resolvePanShare(shareUrl) {
+  async resolvePanShare(shareUrl, selectedFid = "", listOnly = false) {
     const url = text(shareUrl);
     let m = url.match(/drive\.uc\.cn\/s\/([0-9a-z_-]+)/i);
     const isUC = !!m;
@@ -261,7 +261,8 @@ class LG4KZone {
     };
     await walk("0",0);
     if (!files.length) return null;
-    const item = files.find(x => /\.(?:mp4|mkv|m4v|mov)$/i.test(text(x.file_name))) || files[0];
+    if (listOnly) return {files:files.filter(x => x.fid && x.share_fid_token).map(x => ({fid:text(x.fid),name:text(x.file_name)})),kind:uc ? "UC" : "夸克"};
+    const item = (selectedFid ? files.find(x => text(x.fid) === text(selectedFid)) : null) || files.find(x => /\.(?:mp4|mkv|m4v|mov)$/i.test(text(x.file_name))) || files[0];
     const fid = text(item.fid), fidToken = text(item.share_fid_token);
     if (!fid || !fidToken) return null;
     const body = JSON.stringify({fids:[fid],fids_token:[fidToken],pwd_id:pwdId,stoken,speedup_session:""});
@@ -273,7 +274,7 @@ class LG4KZone {
     if (!direct) return null;
     const headers = {"User-Agent":API_HEADERS["User-Agent"],"Accept-Encoding":"identity",
       "Referer":uc ? direct + "\\" : referer};
-    return {url:direct,header:headers,name:text(item.file_name),kind:uc ? "UC" : "夸克"};
+    return {url:direct,header:headers,name:text(item.file_name),fid,kind:uc ? "UC" : "夸克"};
   }
 
   async panDetail(id) {
@@ -288,12 +289,16 @@ class LG4KZone {
     if (!url || !kind) return {list:[]};
     const name = title || kind + "分享资源";
     if (kind === "UC" || kind === "夸克") {
-      const resolved = await this.resolvePanShare(url);
-      if (resolved) {
-        const playId = "lgpanfile:" + encodeURIComponent(JSON.stringify({url,fid:resolved.fid}));
-        return {list:[{vod_id:id,vod_name:name,vod_pic:"",vod_remarks:kind+" · 已识别视频",
-          vod_content:"已识别分享中的视频文件，选择播放项即可解析。",
-          vod_play_from:kind+"网盘文件",vod_play_url:resolved.name+"$"+playId}]};
+      const listing = await this.resolvePanShare(url, "", true);
+      if (listing && listing.files.length) {
+        const episodes = listing.files.map((item,index) => {
+          const playId = "lgpanfile:" + encodeURIComponent(JSON.stringify({url,fid:item.fid}));
+          return (item.name || ("视频"+(index+1))) + "$" + playId;
+        });
+        return {list:[{vod_id:id,vod_name:name,vod_pic:"",
+          vod_remarks:kind+" · "+episodes.length+"个视频",
+          vod_content:"已读取分享目录，选择对应视频文件播放。",
+          vod_play_from:kind+"网盘文件",vod_play_url:episodes.join("#")}]};
       }
     }
     return {list:[{vod_id:id,vod_name:name,vod_pic:"",vod_remarks:kind+"分享链接",
