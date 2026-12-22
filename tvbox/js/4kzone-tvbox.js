@@ -77,7 +77,16 @@ class LG4KZone {
   }
 
   async init(ext = "") {
-    this.ext = typeof ext === "string" ? (JSON.parse(ext || "{}")) : (ext || {});
+    if (typeof ext === "string") {
+      try {
+        const parsed = JSON.parse(ext || "{}");
+        this.ext = parsed && typeof parsed === "object" ? parsed : {};
+      } catch (_) {
+        this.ext = {};
+      }
+    } else {
+      this.ext = ext && typeof ext === "object" ? ext : {};
+    }
   }
 
   async api(path, params = {}) {
