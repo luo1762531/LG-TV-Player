@@ -27,6 +27,9 @@ function panType(url) {
   for (const [name, rx] of PAN_TYPES) if (rx.test(String(url || ""))) return name;
   return "";
 }
+function isPanVideoName(name) {
+  return /\.(?:mp4|mkv|avi|mov|m4v|ts|wmv|flv|webm|m3u8|mpg|mpeg|3gp)$/i.test(text(name));
+}
 function panWithPwd(url, pwd) {
   let u = String(url || "").trim(), p = String(pwd || "").trim();
   if (!u || !p || /[?&](?:pwd|password|passcode)=/i.test(u)) return u;
@@ -302,7 +305,7 @@ class LG4KZone {
       if(!fid||!pwd) return null;
       const data=await this.lanzouForm(host+"/filemoreajax.php?file="+fid,{lx:2,fid,uid,puid,pg:1,rep:0,t:vars[tv]||"",k:vars[kv]||"",up:1,ls:1,pwd},sharePage,cookie);
       if(!data||!["1","6"].includes(String(data.zt))) return null;
-      files=(data.text||[]).map(x=>({fid:text(x.id),name:text(x.name_all||x.id),size:text(x.size),host,shareId,cookie})).filter(x=>x.fid);
+      files=(data.text||[]).map(x=>({fid:text(x.id),name:text(x.name_all||x.id),size:text(x.size),host,shareId,cookie})).filter(x=>x.fid&&isPanVideoName(x.name));
     } else if(/<iframe/i.test(html)){
       const title=(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]||shareId;
       files=[{fid:shareId,name:title.replace(/<[^>]+>/g,"").replace(/\s*-\s*蓝奏云.*/,"").trim()||shareId,host,shareId,cookie}];
@@ -491,10 +494,13 @@ class LG4KZone {
       data = JSON.parse(text(response.content));
     } catch (_) { return null; }
     if (!data || !["0","None","null","","undefined"].includes(String(data.status))) return null;
-    const files = [];
+    const files = [], seenFiles = new Set();
     for (const group of (data.list || [])) for (const item of (group.fileList || [])) {
-      const fid = text(item.fileId);
-      if (fid) files.push({fid,name:text(item.fileName || fid),size:text(item.fileSize),uuid});
+      const fid = text(item.fileId), name = text(item.fileName || fid);
+      if (fid && !seenFiles.has(fid) && isPanVideoName(name)) {
+        seenFiles.add(fid);
+        files.push({fid,name,size:text(item.fileSize),uuid});
+      }
     }
     if (!files.length) return null;
     if (listOnly) return {files,kind:"小飞机",uuid,shareId};
