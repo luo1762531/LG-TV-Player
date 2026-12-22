@@ -315,7 +315,8 @@ class LG4KZone {
     }
     if(!files.length) return null;
     if(listOnly) return {files,kind:"蓝奏",host,cookie};
-    const item=files.find(x=>x.fid===text(selectedFid))||files[0];
+    const item=selectedFid?files.find(x=>x.fid===text(selectedFid)):files[0];
+    if(!item)return null;
     const first=await this.lanzouGet(host+"/"+item.fid,host+"/",item.cookie);
     const iframe=(first.body.match(/<iframe[^>]+src=['\"]([^'\"]+)/i)||[])[1];
     if(!iframe) return null;
@@ -400,8 +401,8 @@ class LG4KZone {
     const pwdMatch = url.match(/[?&](?:pwd|password|passcode)=([^&#]+)/i);
     let passwd = pwdMatch ? pwdMatch[1].replace(/\+/g," ") : "";
     try { passwd = decodeURIComponent(passwd); } catch (_) {}
-    const files = [], frontier = [""];
-    let current = frontier;
+    const files = [], seenFiles = new Set(), seenFolders = new Set(["root"]);
+    let current = [""];
     for (let depth=0;depth<4 && current.length;depth++) {
       const next = [];
       for (const parent of current.slice(0,8)) {
@@ -413,10 +414,15 @@ class LG4KZone {
         for (const item of (rows.coLst || [])) {
           const fid = text(item.coID), suffix = text(item.coSuffix).replace(/^\./,"").toLowerCase();
           const name = text(item.coName || fid);
-          if (fid && (/^(mp4|mkv|mov|m4v|avi|ts|m3u8|flv|webm)$/i.test(suffix) || /\.(mp4|mkv|mov|m4v|avi|ts|m3u8|flv|webm)$/i.test(name)))
+          if (fid && !seenFiles.has(fid) && (/^(mp4|mkv|mov|m4v|avi|ts|m3u8|flv|webm|mpg|mpeg|3gp)$/i.test(suffix) || isPanVideoName(name))) {
+            seenFiles.add(fid);
             files.push({fid,name,size:text(item.coSize),linkId});
+          }
         }
-        for (const folder of (rows.caLst || []).slice(0,3)) if (folder.caID) next.push(text(folder.caID));
+        for (const folder of (rows.caLst || []).slice(0,3)) {
+          const folderId = text(folder.caID);
+          if (folderId && !seenFolders.has(folderId)) { seenFolders.add(folderId); next.push(folderId); }
+        }
         if (files.length>=60) break;
       }
       current = next.slice(0,8);
@@ -424,7 +430,8 @@ class LG4KZone {
     }
     if (!files.length) return null;
     if (listOnly) return {files,kind:"移动云盘"};
-    const item = files.find(x=>x.fid===text(selectedFid)) || files[0];
+    const item = selectedFid ? files.find(x=>x.fid===text(selectedFid)) : files[0];
+    if (!item) return null;
     const data = await this.yidongPost("/richlifeApp/devapp/IOutLink/getContentInfoFromOutLink",{
       getContentInfoFromOutLinkReq:{account:"",linkID:linkId,contentId:item.fid}
     });
@@ -504,7 +511,8 @@ class LG4KZone {
     }
     if (!files.length) return null;
     if (listOnly) return {files,kind:"小飞机",uuid,shareId};
-    const item = files.find(x => x.fid === text(selectedFid)) || files[0];
+    const item = selectedFid ? files.find(x => x.fid === text(selectedFid)) : files[0];
+    if (!item) return null;
     const now = String(Date.now());
     const params = {downloadId:this.feijiEncryptHex(item.fid+"|"),enable:1,devType:6,uuid:item.uuid,timestamp:this.feijiEncryptHex(now),auth:this.feijiEncryptHex(item.fid+"|"+now),shareId};
     let redirect = {};
@@ -561,7 +569,8 @@ class LG4KZone {
     await walk("0",0);
     if (!files.length) return null;
     if (listOnly) return {files:files.filter(x => x.fid && x.share_fid_token).map(x => ({fid:text(x.fid),name:text(x.file_name)})),kind:uc ? "UC" : "夸克"};
-    const item = (selectedFid ? files.find(x => text(x.fid) === text(selectedFid)) : null) || files.find(x => /\.(?:mp4|mkv|m4v|mov)$/i.test(text(x.file_name))) || files[0];
+    const item = selectedFid ? files.find(x => text(x.fid) === text(selectedFid)) : (files.find(x => isPanVideoName(x.file_name)) || files[0]);
+    if (!item) return null;
     const fid = text(item.fid), fidToken = text(item.share_fid_token);
     if (!fid || !fidToken) return null;
     const body = JSON.stringify({fids:[fid],fids_token:[fidToken],pwd_id:pwdId,stoken,speedup_session:""});
