@@ -789,8 +789,11 @@ class LG4KZone {
     if (!playId.startsWith(PREFIX)) return {parse:0,url:playId};
     const raw = playId.slice(PREFIX.length);
     const cached = this.playCache.get(raw);
-    if (cached && Date.now() - cached.time < 300000)
-      return {parse:0,url:cached.url,header:PLAY_HEADERS};
+    if (cached && Date.now() - cached.time < 300000) {
+      const cachedHeaders = {...PLAY_HEADERS};
+      try { cachedHeaders.Referer = new URL(raw).origin + "/"; } catch (_) {}
+      return {parse:0,url:cached.url,header:cachedHeaders};
+    }
     if (cached) this.playCache.delete(raw);
     let url = raw;
     const h = hostOf(raw);
