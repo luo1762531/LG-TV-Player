@@ -101,17 +101,18 @@ function decode4k(body) {
       value.match(/<source[^>]+src=['"]([^'"]+)/i) || value.match(/<video[^>]+src=['"]([^'"]+)/i);
     value = match ? text(match[1] || match[0]) : "";
   }
-  if (!/^https?:\/\//i.test(value)) {
   const marker = "https://baidu.con/";
-  if (!value.startsWith(marker)) return value;
-  const rest = value.slice(marker.length);
-  if (rest.length <= 16) return "";
-  const key = rest.slice(0,16);
-  try {
-    const plain = aesX("AES/CBC", false, rest.slice(16), true, key, key, false);
-    const out = text(plain);
-    return /^https?:\\/\\//i.test(out) ? out : "";
-  } catch (_) { return ""; }
+  if (value.startsWith(marker)) {
+    const rest = value.slice(marker.length);
+    if (rest.length <= 16) return "";
+    const key = rest.slice(0,16);
+    try {
+      const plain = aesX("AES/CBC", false, rest.slice(16), true, key, key, false);
+      const out = text(plain);
+      return /^https?:\\/\\//i.test(out) ? out : "";
+    } catch (_) { return ""; }
+  }
+  return /^https?:\\/\\//i.test(value) ? value : "";
 }
 
 class LG4KZone {
@@ -139,7 +140,7 @@ class LG4KZone {
     for (const host of CMS_HOSTS) {
       try {
         const response = await req(host + "/api.php/app/" + path + "?" + query, {
-          headers: API_HEADERS, timeout: 12000, callTimeout: 15000
+          headers: API_HEADERS, timeout: 7000, callTimeout: 9000
         });
         if (response.error || Number(response.code) !== 200) continue;
         const data = JSON.parse(text(response.content));
