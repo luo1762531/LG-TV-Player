@@ -4837,8 +4837,7 @@ class Spider(PanSpider):
                 return
             if isinstance(value, list):
                 for index, child in enumerate(value):
-                    child_label = label if len(value) == 1 else "%s·线路%d" % (label or "4K", index + 1)
-                    add_source(child_label, child, depth + 1)
+                    add_source(label or ("线路%d" % (index + 1)), child, depth + 1)
                 return
             if isinstance(value, dict):
                 source_url = (value.get("url") or value.get("play_url") or value.get("playUrl") or
@@ -4848,8 +4847,7 @@ class Spider(PanSpider):
                                source_url, depth + 1)
                     return
                 for key, child in value.items():
-                    child_label = key if not label or label == "4K线路" else label
-                    add_source(child_label, child, depth + 1)
+                    add_source(key if not label else label, child, depth + 1)
 
         players = (item.get("vod_url_with_player") or item.get("vodUrlWithPlayer") or
                    item.get("player_list") or item.get("playerList") or
@@ -4857,9 +4855,7 @@ class Spider(PanSpider):
         add_source("4K线路", players)
         self._k4_meta_debug = "影片字段=%s；播放字段=%s；候选源数=%s" % (
             ",".join(list(item.keys())[:24]),
-            ",".join(k for k in ("vod_url_with_player", "vodUrlWithPlayer", "player_list",
-                                  "playerList", "play_list", "playList", "players",
-                                  "vod_play_url", "play_url") if item.get(k)),
+            ",".join(k for k in ("vod_url_with_player", "vodUrlWithPlayer", "player_list", "players") if item.get(k)),
             len(sources))
         if not sources:
             from_value = str(vod.get("vod_play_from") or vod.get("play_from") or vod.get("from") or "")
@@ -4875,24 +4871,15 @@ class Spider(PanSpider):
                 sources.append((label or ("线路%d" % (i + 1)), group.strip("$ ")))
         groups = []
         for name, group in sources:
-            group_text = str(group or "").strip().replace("&amp;", "&").replace("&#38;", "&")
-            # 有些 CMS 把多个播放组塞进同一个字段；先按 TVBox 组分隔符拆开。
-            source_parts = group_text.split("$$") if "$$" in group_text else [group_text]
+            group_text = str(group or "").strip()
+            pairs = ([p for p in group_text.split("#") if "$" in p] if "$" in group_text else
+                     ([str(name).strip() + "$" + group_text] if group_text.startswith(("http://", "https://")) else []))
             eps = []
-            for source_part in source_parts:
-                part = source_part.strip("$ ")
-                pairs = ([p for p in part.split("#") if "$" in p] if "$" in part else
-                         ([str(name).strip() + "$" + part] if part.lower().startswith(("http://", "https://")) else []))
-                for pair in pairs:
-                    ep_name, ep_url = pair.split("$", 1)
-                    ep_url = ep_url.strip()
-                    try:
-                        parsed_ep = urlsplit(ep_url)
-                        is_http = parsed_ep.scheme.lower() in ("http", "https") and bool(parsed_ep.hostname)
-                    except Exception:
-                        is_http = False
-                    if is_http:
-                        eps.append("%s$%s%s" % (ep_name.strip(), K4_PREFIX, ep_url))
+            for pair in pairs:
+                ep_name, ep_url = pair.split("$", 1)
+                ep_url = ep_url.strip()
+                if ep_url.startswith(("http://", "https://")):
+                    eps.append("%s$%s%s" % (ep_name.strip(), K4_PREFIX, ep_url))
             if not eps:
                 continue
             # 保留识别到的可用集数，避免整条线路被误删。
@@ -5067,12 +5054,10 @@ class Spider(PanSpider):
     @staticmethod
     def _k4_is_4k(url):
         u = str(url or "").strip()
-        try:
-            parsed = urlsplit(u)
-            if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
-                return False
-            host = parsed.hostname.lower()
-        except Exception:
+        if not u.startswith("http"):
+            return False          # lvdou+ 加密 token：解不开，丢掉
+        host = (u.split("/")[2].split(":")[0] if "//" in u else "").lower()
+        if not host:
             return False
         return bool(K4_HOST_RE.search(host) or K4_CLOUD_RE.search(host))
 
@@ -5091,11 +5076,14 @@ class Spider(PanSpider):
         except Exception:
             return {"parse": 0, "url": "", "header": dict(K4_PLAY_HEADERS)}
         headers = dict(K4_PLAY_HEADERS)
-        headers["Referer"] = "%s://%s/" % (parsed_raw.scheme, parsed_raw.netloc)
+        try:
+            headers["Referer"] = raw.split("/", 3)[0] + "//" + raw.split("/", 3)[2] + "/"
+        except Exception:
+            pass
         hit = self._k4_play_cache.get(raw)
         if hit and time.time() - hit[0] < 300:
             return {"parse": 0, "url": hit[1], "header": headers}
-        host = (parsed_raw.hostname or "").lower()
+        host = (raw.split("/")[2].split(":")[0] if "//" in raw else "").lower()
         url = raw if K4_CLOUD_RE.search(host) else self._k4_resolve(raw)
         if url:
             self._k4_play_cache[raw] = (time.time(), url)
@@ -5139,10 +5127,7 @@ class Spider(PanSpider):
                 result = self._k4_decode(response.text)
                 if not result.startswith(("http://", "https://")):
                     return ""
-                try:
-                    result_host = (urlsplit(result).hostname or "").lower()
-                except Exception:
-                    result_host = ""
+                result_host = (result.split("/")[2].split(":")[0] if "//" in result else "").lower()
                 # 解析结果若仍指向任一解析入口，说明只是回显/二次跳转，不能当成可播直链。
                 parser_hosts = {str(value).lower() for value in K4_PARSE_HOSTS}
                 return result if result_host and result_host not in parser_hosts else ""
@@ -5658,8 +5643,7 @@ class Spider(PanSpider):
                 return
             if isinstance(value, list):
                 for index, child in enumerate(value):
-                    child_label = label if len(value) == 1 else "%s·线路%d" % (label or "4K", index + 1)
-                    add_source(child_label, child, depth + 1)
+                    add_source(label or ("线路%d" % (index + 1)), child, depth + 1)
                 return
             if isinstance(value, dict):
                 source_url = (value.get("url") or value.get("play_url") or value.get("playUrl") or
@@ -5669,8 +5653,7 @@ class Spider(PanSpider):
                                source_url, depth + 1)
                     return
                 for key, child in value.items():
-                    child_label = key if not label or label == "4K线路" else label
-                    add_source(child_label, child, depth + 1)
+                    add_source(key if not label else label, child, depth + 1)
 
         players = (item.get("vod_url_with_player") or item.get("vodUrlWithPlayer") or
                    item.get("player_list") or item.get("playerList") or
@@ -5678,9 +5661,7 @@ class Spider(PanSpider):
         add_source("4K线路", players)
         self._k4_meta_debug = "影片字段=%s；播放字段=%s；候选源数=%s" % (
             ",".join(list(item.keys())[:24]),
-            ",".join(k for k in ("vod_url_with_player", "vodUrlWithPlayer", "player_list",
-                                  "playerList", "play_list", "playList", "players",
-                                  "vod_play_url", "play_url") if item.get(k)),
+            ",".join(k for k in ("vod_url_with_player", "vodUrlWithPlayer", "player_list", "players") if item.get(k)),
             len(sources))
         if not sources:
             from_value = str(vod.get("vod_play_from") or vod.get("play_from") or vod.get("from") or "")
@@ -5696,24 +5677,15 @@ class Spider(PanSpider):
                 sources.append((label or ("线路%d" % (i + 1)), group.strip("$ ")))
         groups = []
         for name, group in sources:
-            group_text = str(group or "").strip().replace("&amp;", "&").replace("&#38;", "&")
-            # 有些 CMS 把多个播放组塞进同一个字段；先按 TVBox 组分隔符拆开。
-            source_parts = group_text.split("$$") if "$$" in group_text else [group_text]
+            group_text = str(group or "").strip()
+            pairs = ([p for p in group_text.split("#") if "$" in p] if "$" in group_text else
+                     ([str(name).strip() + "$" + group_text] if group_text.startswith(("http://", "https://")) else []))
             eps = []
-            for source_part in source_parts:
-                part = source_part.strip("$ ")
-                pairs = ([p for p in part.split("#") if "$" in p] if "$" in part else
-                         ([str(name).strip() + "$" + part] if part.lower().startswith(("http://", "https://")) else []))
-                for pair in pairs:
-                    ep_name, ep_url = pair.split("$", 1)
-                    ep_url = ep_url.strip()
-                    try:
-                        parsed_ep = urlsplit(ep_url)
-                        is_http = parsed_ep.scheme.lower() in ("http", "https") and bool(parsed_ep.hostname)
-                    except Exception:
-                        is_http = False
-                    if is_http:
-                        eps.append("%s$%s%s" % (ep_name.strip(), K4_PREFIX, ep_url))
+            for pair in pairs:
+                ep_name, ep_url = pair.split("$", 1)
+                ep_url = ep_url.strip()
+                if ep_url.startswith(("http://", "https://")):
+                    eps.append("%s$%s%s" % (ep_name.strip(), K4_PREFIX, ep_url))
             if not eps:
                 continue
             # 保留识别到的可用集数，避免整条线路被误删。
