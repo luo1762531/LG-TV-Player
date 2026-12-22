@@ -4730,8 +4730,9 @@ class Spider(PanSpider):
         """影探单片的元信息 + 可换链的 4K 线路组（分集剧残缺线路直接剔除）"""
         data = self._k4_api("video_detail", {"id": str(vid)})
         item = data.get("data")
+        # CMS 详情可能把影片对象放在 data、data.vod 或顶层；逐层识别但不误取分页包装。
         if isinstance(item, dict):
-            for key in ("vod", "video", "detail", "info"):
+            for key in ("vod", "video", "detail", "info", "item", "result"):
                 nested = item.get(key)
                 if isinstance(nested, dict):
                     item = nested
@@ -4739,11 +4740,21 @@ class Spider(PanSpider):
             else:
                 if isinstance(item.get("list"), list):
                     item = next((x for x in item["list"] if isinstance(x, dict)), item)
+                elif isinstance(item.get("data"), dict):
+                    nested = item.get("data")
+                    item = next((nested[k] for k in ("vod", "video", "detail", "info")
+                                 if isinstance(nested.get(k), dict)), nested)
         if isinstance(item, list):
             item = next((x for x in item if isinstance(x, dict)), None)
         if not isinstance(item, dict):
             rows = self._k4_rows(data)
             item = next((x for x in rows if isinstance(x, dict)), None)
+        if not isinstance(item, dict):
+            # 有些 CMS 不包 data，直接把影片字段放在响应顶层。
+            known = ("vod_id", "id", "video_id", "vod_name", "name", "title",
+                     "vod_url_with_player", "vodUrlWithPlayer", "player_list", "players")
+            if any(data.get(key) is not None for key in known):
+                item = data
         if not isinstance(item, dict):
             self._k4_meta_debug = "详情响应无影片对象；data类型=%s，顶层字段=%s" % (
                 type(data.get("data")).__name__, ",".join(list(data.keys())[:20]))
@@ -4783,7 +4794,8 @@ class Spider(PanSpider):
                     add_source(key if not label else label, child, depth + 1)
 
         players = (item.get("vod_url_with_player") or item.get("vodUrlWithPlayer") or
-                   item.get("player_list") or item.get("players"))
+                   item.get("player_list") or item.get("playerList") or
+                   item.get("play_list") or item.get("playList") or item.get("players"))
         add_source("4K线路", players)
         self._k4_meta_debug = "影片字段=%s；播放字段=%s；候选源数=%s" % (
             ",".join(list(item.keys())[:24]),
