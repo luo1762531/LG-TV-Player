@@ -276,7 +276,7 @@ class LG4KZone {
     return {url:direct,header:headers,name:text(item.file_name),kind:uc ? "UC" : "夸克"};
   }
 
-  panDetail(id) {
+  async panDetail(id) {
     const raw = text(id).slice(PAN_PREFIX.length);
     const split = raw.indexOf("?title=");
     const encodedUrl = split >= 0 ? raw.slice(0,split) : raw;
@@ -286,13 +286,19 @@ class LG4KZone {
     try { title = decodeURIComponent(encodedTitle); } catch (_) { title = encodedTitle; }
     const kind = panType(url);
     if (!url || !kind) return {list:[]};
-    return {list:[{
-      vod_id:id, vod_name:title || kind + "分享资源", vod_pic:"",
-      vod_remarks:kind + "分享链接",
-      vod_content:"来源："+kind+"网盘聚合。UC/夸克尝试自动获取视频直链；若分享链接含提取码，会自动带入解析请求。其他网盘暂由客户端处理。",
-      vod_play_from:kind + "分享链接",
-      vod_play_url:"打开分享链接$" + url
-    }]};
+    const name = title || kind + "分享资源";
+    if (kind === "UC" || kind === "夸克") {
+      const resolved = await this.resolvePanShare(url);
+      if (resolved) {
+        const playId = "lgpanfile:" + encodeURIComponent(JSON.stringify({url,fid:resolved.fid}));
+        return {list:[{vod_id:id,vod_name:name,vod_pic:"",vod_remarks:kind+" · 已识别视频",
+          vod_content:"已识别分享中的视频文件，选择播放项即可解析。",
+          vod_play_from:kind+"网盘文件",vod_play_url:resolved.name+"$"+playId}]};
+      }
+    }
+    return {list:[{vod_id:id,vod_name:name,vod_pic:"",vod_remarks:kind+"分享链接",
+      vod_content:"当前客户端未能自动读取分享目录，可尝试打开原分享链接。",
+      vod_play_from:kind+"分享链接",vod_play_url:"打开分享链接$"+url}]};
   }
   async searchContent(key, quick, pg = "1") {
     const page = String(pg || "1");
@@ -343,7 +349,7 @@ class LG4KZone {
 
   async detailContent(ids) {
     const id = Array.isArray(ids) ? ids[0] : ids;
-    if (text(id).startsWith(PAN_PREFIX)) return this.panDetail(text(id));
+    if (text(id).startsWith(PAN_PREFIX)) return await this.panDetail(text(id));
     const rawId = text(id).startsWith(PREFIX) ? text(id).slice(PREFIX.length) : text(id);
     const cacheKey = "detail:" + rawId;
     const cached = this.detailCache.get(cacheKey);
@@ -366,17 +372,20 @@ class LG4KZone {
 
   async playerContent(flag, id, vipFlags) {
     const playId = text(id);
+    if (playId.startsWith("lgpanfile:")) {
+      let selected = null;
+      try { selected = JSON.parse(decodeURIComponent(playId.slice("lgpanfile:".length))); } catch (_) {}
+      if (!selected || !selected.url || !selected.fid) return {parse:0,url:"",msg:"网盘文件参数无效"};
+      const resolved = await this.resolvePanShare(selected.url, selected.fid);
+      if (resolved) return {parse:0,url:resolved.url,header:resolved.header};
+      return {parse:0,url:"",msg:"该视频暂时无法获取直链，请稍后重试"};
+    }
     if (playId.startsWith(PAN_PREFIX)) {
-      const detail = this.panDetail(playId);
+      const detail = await this.panDetail(playId);
       const vod = (detail.list || [])[0];
       const share = vod && vod.vod_play_url ? vod.vod_play_url.split("$").slice(1).join("$") : "";
       if (!share) return {parse:0,url:"",msg:"网盘分享链接无效"};
-      const kind = panType(share);
-      if (kind === "UC" || kind === "夸克") {
-        const resolved = await this.resolvePanShare(share);
-        if (resolved) return {parse:0,url:resolved.url,header:resolved.header};
-      }
-      return {parse:1,url:share,msg:"当前网盘暂未接入直链解析，交由客户端处理分享链接"};
+      return {parse:1,url:share,msg:"交由客户端打开网盘分享链接"};
     }
     if (!playId.startsWith(PREFIX)) return {parse:0,url:playId};
     const raw = playId.slice(PREFIX.length);
