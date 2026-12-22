@@ -243,15 +243,16 @@ class LG4KZone {
     try { code = pwdMatch ? decodeURIComponent(pwdMatch[1].replace(/\+/g,"%20")) : ""; } catch (_) {}
     const common = {devType:6,devModel:"Chrome",uuid,extra:2,timestamp:this.feijiEncryptHex(String(Date.now())),shareId,type:0,offset:1,limit:110,referer:""};
     if (code) common.code = code;
-    const headers = {
+    const browserHeaders = {
       "User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-      "Accept":"application/json, text/plain, */*", "Accept-Language":"zh-CN,zh;q=0.9",
-      "Content-Type":"application/json;charset=UTF-8", "Origin":"https://share.feijipan.com",
-      "Referer":"https://share.feijipan.com/s/"+shareId,
+      "Accept":"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+      "Accept-Language":"zh-CN,zh;q=0.9",
       "sec-ch-ua":'"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
       "sec-ch-ua-mobile":"?0", "sec-ch-ua-platform":'"Windows"',
-      "Sec-Fetch-Dest":"empty", "Sec-Fetch-Mode":"cors", "Sec-Fetch-Site":"same-site", "appToken":""
+      "Sec-Fetch-Dest":"document", "Sec-Fetch-Mode":"navigate", "Sec-Fetch-Site":"same-site",
+      "Sec-Fetch-User":"?1", "Upgrade-Insecure-Requests":"1"
     };
+    const headers = {...browserHeaders,"Origin":"https://share.feijipan.com","Referer":"https://share.feijipan.com/s/"+shareId,"appToken":""};
     let data = {};
     try {
       const response = await req("https://api.feijipan.com/ws/recommend/list?"+encodeQuery(common),{method:"POST",headers,timeout:18000,callTimeout:20000});
@@ -270,7 +271,7 @@ class LG4KZone {
     const now = String(Date.now());
     const params = {downloadId:this.feijiEncryptHex(item.fid+"|"),enable:1,devType:6,uuid:item.uuid,timestamp:this.feijiEncryptHex(now),auth:this.feijiEncryptHex(item.fid+"|"+now),shareId};
     let redirect = {};
-    try { redirect = await req("https://api.feijipan.com/ws/file/redirect?"+encodeQuery(params),{headers:{...headers,"Referer":"https://share.feijipan.com/s/"+shareId},redirect:0,timeout:18000,callTimeout:20000}); } catch (_) { return null; }
+    try { redirect = await req("https://api.feijipan.com/ws/file/redirect?"+encodeQuery(params),{headers:{...browserHeaders,"Referer":"https://share.feijipan.com/s/"+shareId,"appToken":""},redirect:0,timeout:18000,callTimeout:20000}); } catch (_) { return null; }
     const responseHeaders = redirect && redirect.headers ? redirect.headers : {};
     let direct = "";
     for (const key of Object.keys(responseHeaders)) if (key.toLowerCase() === "location") direct = text(responseHeaders[key]);
