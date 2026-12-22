@@ -219,11 +219,14 @@ class LG4KZone {
 
   async resolvePanShare(shareUrl) {
     const url = text(shareUrl);
-    let m = url.match(/drive\.uc\.cn\/s\/([0-9a-z]+)(?:\?pwd=([a-z0-9]+))?/i);
+    let m = url.match(/drive\.uc\.cn\/s\/([0-9a-z_-]+)/i);
     const isUC = !!m;
-    if (!m) m = url.match(/pan\.quark\.cn\/s\/([0-9a-z]+)(?:\?pwd=([a-z0-9]+))?/i);
+    if (!m) m = url.match(/pan\.quark\.cn\/s\/([0-9a-z_-]+)/i);
     if (!m) return null;
-    const pwdId = m[1], passcode = m[2] || "";
+    const pwdId = m[1];
+    const pwdMatch = url.match(/[?&](?:pwd|password|passcode)=([^&#]+)/i);
+    let passcode = pwdMatch ? pwdMatch[1] : "";
+    try { passcode = decodeURIComponent(passcode.replace(/\+/g,"%20")); } catch (_) {}
     const uc = isUC;
     const api = uc ? "https://pc-api.uc.cn/1/clouddrive" : "https://drive-pc.quark.cn/1/clouddrive";
     const referer = uc ? "https://drive.uc.cn" : "https://pan.quark.cn";
@@ -286,7 +289,7 @@ class LG4KZone {
     return {list:[{
       vod_id:id, vod_name:title || kind + "分享资源", vod_pic:"",
       vod_remarks:kind + "分享链接",
-      vod_content:"此条目来自网盘聚合搜索。当前适配层已提取分享链接；能否直接播放取决于客户端是否支持该网盘分享链接解析。",
+      vod_content:"来源："+kind+"网盘聚合。UC/夸克尝试自动获取视频直链；若分享链接含提取码，会自动带入解析请求。其他网盘暂由客户端处理。",
       vod_play_from:kind + "分享链接",
       vod_play_url:"打开分享链接$" + url
     }]};
