@@ -1,0 +1,39 @@
+{
+  "spider": "https://gitee.com/he-sucai/ysapi/raw/master/jar/spider_v148_anyi.jar;md5;d43d8ee72784a49fd0a85f1c2f62dbd1",
+  "sites": [
+    {
+      "key": "cy_gulu",
+      "name": "咕噜4K",
+      "type": 3,
+      "api": "csp_Gulu",
+      "group": "4K",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "k4zone_fongmi_js_test",
+      "name": "4K专区（FongMi JS测试）",
+      "type": 3,
+      "api": "https://raw.githubusercontent.com/luo1762531/LG-TV-Player/feature/tvbox-gulu4k-interface/tvbox/js/4kzone-fongmi.js",
+      "group": "4K测试",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "changeable": 1,
+      "ext": {}
+    },
+    {
+      "key": "k4zone_tvbox_js_test",
+      "name": "4K专区（通用JS测试）",
+      "type": 3,
+      "api": "https://raw.githubusercontent.com/luo1762531/LG-TV-Player/feature/tvbox-gulu4k-interface/tvbox/js/4kzone-tvbox.js",
+      "group": "4K测试",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "changeable": 1,
+      "ext": {}
+    }
+  ]
+}
