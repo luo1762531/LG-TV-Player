@@ -4709,7 +4709,9 @@ class Spider(PanSpider):
                 sources.append((froms[i] if i < len(froms) else "线路%d" % (i + 1), g))
         groups = []
         for name, group in sources:
-            pairs = [p for p in str(group).split("#") if "$" in p]
+            group_text = str(group or "").strip()
+            pairs = ([p for p in group_text.split("#") if "$" in p] if "$" in group_text else
+                     ([str(name).strip() + "$" + group_text] if group_text.startswith(("http://", "https://")) else []))
             eps = []
             for pair in pairs:
                 ep_name, ep_url = pair.split("$", 1)
