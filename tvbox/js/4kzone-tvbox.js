@@ -217,6 +217,67 @@ class LG4KZone {
     } catch (_) { return {}; }
   }
 
+  feijiEncryptHex(value) {
+    const key = "dingHao-disk-app";
+    const b64 = aesX("AES/ECB", true, String(value), false, key, "", true);
+    const raw = atob(b64);
+    let hex = "";
+    for (let i = 0; i < raw.length; i++) hex += raw.charCodeAt(i).toString(16).padStart(2,"0");
+    return hex.toUpperCase();
+  }
+
+  feijiUuid() {
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let out = "";
+    for (let i = 0; i < 20; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+    return out;
+  }
+
+  async resolveFeijiShare(shareUrl, selectedFid = "", listOnly = false, savedUuid = "") {
+    const url = text(shareUrl);
+    const match = url.match(/share\.feijipan\.com\/s\/([A-Za-z0-9]+)/i);
+    if (!match) return null;
+    const shareId = match[1], uuid = savedUuid || this.feijiUuid();
+    const pwdMatch = url.match(/[?&](?:pwd|password|passcode)=([^&#]+)/i);
+    let code = "";
+    try { code = pwdMatch ? decodeURIComponent(pwdMatch[1].replace(/\+/g,"%20")) : ""; } catch (_) {}
+    const common = {devType:6,devModel:"Chrome",uuid,extra:2,timestamp:this.feijiEncryptHex(String(Date.now())),shareId,type:0,offset:1,limit:110,referer:""};
+    if (code) common.code = code;
+    const headers = {
+      "User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+      "Accept":"application/json, text/plain, */*", "Accept-Language":"zh-CN,zh;q=0.9",
+      "Content-Type":"application/json;charset=UTF-8", "Origin":"https://share.feijipan.com",
+      "Referer":"https://share.feijipan.com/s/"+shareId,
+      "sec-ch-ua":'"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+      "sec-ch-ua-mobile":"?0", "sec-ch-ua-platform":'"Windows"',
+      "Sec-Fetch-Dest":"empty", "Sec-Fetch-Mode":"cors", "Sec-Fetch-Site":"same-site", "appToken":""
+    };
+    let data = {};
+    try {
+      const response = await req("https://api.feijipan.com/ws/recommend/list?"+encodeQuery(common),{method:"POST",body:"{}",headers,timeout:18000,callTimeout:20000});
+      if (!response || response.error || Number(response.code) < 200 || Number(response.code) >= 300) return null;
+      data = JSON.parse(text(response.content));
+    } catch (_) { return null; }
+    if (!data || !["0","None","null",""].includes(String(data.status))) return null;
+    const files = [];
+    for (const group of (data.list || [])) for (const item of (group.fileList || [])) {
+      const fid = text(item.fileId);
+      if (fid) files.push({fid,name:text(item.fileName || fid),size:text(item.fileSize),uuid});
+    }
+    if (!files.length) return null;
+    if (listOnly) return {files,kind:"小飞机",uuid,shareId};
+    const item = files.find(x => x.fid === text(selectedFid)) || files[0];
+    const now = String(Date.now());
+    const params = {downloadId:this.feijiEncryptHex(item.fid+"|"),enable:1,devType:6,uuid:item.uuid,timestamp:this.feijiEncryptHex(now),auth:this.feijiEncryptHex(item.fid+"|"+now),shareId};
+    let redirect = {};
+    try { redirect = await req("https://api.feijipan.com/ws/file/redirect?"+encodeQuery(params),{headers:{...headers,"Referer":"https://share.feijipan.com/s/"+shareId},redirect:0,timeout:18000,callTimeout:20000}); } catch (_) { return null; }
+    const responseHeaders = redirect && redirect.headers ? redirect.headers : {};
+    let direct = "";
+    for (const key of Object.keys(responseHeaders)) if (key.toLowerCase() === "location") direct = text(responseHeaders[key]);
+    if (!direct && redirect && /^https?:\/\//i.test(text(redirect.content))) direct = text(redirect.content);
+    if (!direct) return null;
+    return {url:direct,header:{"User-Agent":headers["User-Agent"]},name:item.name,fid:item.fid,kind:"小飞机"};
+  }
   async resolvePanShare(shareUrl, selectedFid = "", listOnly = false) {
     const url = text(shareUrl);
     let m = url.match(/drive\.uc\.cn\/s\/([0-9a-z_-]+)/i);
@@ -288,6 +349,16 @@ class LG4KZone {
     const kind = panType(url);
     if (!url || !kind) return {list:[]};
     const name = title || kind + "分享资源";
+    if (kind === "小飞机") {
+      const listing = await this.resolveFeijiShare(url, "", true);
+      if (listing && listing.files.length) {
+        const episodes = listing.files.map((item,index) => {
+          const playId = "lgpanfile:" + encodeURIComponent(JSON.stringify({kind:"小飞机",url,fid:item.fid,uuid:item.uuid}));
+          return (item.name || ("视频"+(index+1))) + "$" + playId;
+        });
+        return {list:[{vod_id:id,vod_name:name,vod_pic:"",vod_remarks:"小飞机 · "+episodes.length+"个视频",vod_content:"已读取小飞机分享目录，选择对应视频文件播放。",vod_play_from:"小飞机网盘文件",vod_play_url:episodes.join("#")}]};
+      }
+    }
     if (kind === "UC" || kind === "夸克") {
       const listing = await this.resolvePanShare(url, "", true);
       if (listing && listing.files.length) {
@@ -381,7 +452,7 @@ class LG4KZone {
       let selected = null;
       try { selected = JSON.parse(decodeURIComponent(playId.slice("lgpanfile:".length))); } catch (_) {}
       if (!selected || !selected.url || !selected.fid) return {parse:0,url:"",msg:"网盘文件参数无效"};
-      const resolved = await this.resolvePanShare(selected.url, selected.fid);
+      const resolved = selected.kind === "小飞机" ? await this.resolveFeijiShare(selected.url, selected.fid, false, selected.uuid) : await this.resolvePanShare(selected.url, selected.fid);
       if (resolved) return {parse:0,url:resolved.url,header:resolved.header};
       return {parse:0,url:"",msg:"该视频暂时无法获取直链，请稍后重试"};
     }
