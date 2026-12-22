@@ -3293,6 +3293,9 @@ class PanSpider(Spider):
             ext = json.loads(extend) if isinstance(extend, str) and extend else (extend or {})
         except Exception:
             ext = {}
+        # TVBox 内核可能传入 null、数组或其他非对象 ext；统一归一化，避免后续 .get() 崩溃。
+        if not isinstance(ext, dict):
+            ext = {}
         self.uc = UCDrive(ext.get("uc_cookie", "") or ext.get("cookie", ""))
         self.quark = QuarkDrive(ext.get("quark_cookie", "") or ext.get("cookie", ""))
         # 新增：三个免登直链引擎（全部无需账号 cookie）
