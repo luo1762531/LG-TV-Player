@@ -313,8 +313,6 @@ class LG4KZone {
       const tv=(html.match(/['\"]t['\"]\s*:\s*(\w+)/)||[])[1]||"";
       const kv=(html.match(/['\"]k['\"]\s*:\s*(\w+)/)||[])[1]||"";
       const pwd=getPanPasscode(url);
-      /* legacy extraction replaced below */
-      const pwdMatch=null;
 
       if(!fid||!pwd) return null;
       const data=await this.lanzouForm(host+"/filemoreajax.php?file="+fid,{lx:2,fid,uid,puid,pg:1,rep:0,t:vars[tv]||"",k:vars[kv]||"",up:1,ls:1,pwd},sharePage,cookie);
@@ -413,8 +411,6 @@ class LG4KZone {
     if (!match) return null;
     const linkId = match[1];
     const passwd = getPanPasscode(url);
-    /* legacy extraction replaced below */
-    const pwdMatch = null;
 
     const files = [], seenFiles = new Set(), seenFolders = new Set(["root"]);
     let current = [""];
@@ -494,8 +490,6 @@ class LG4KZone {
     if (!match) return null;
     const shareId = match[1], uuid = savedUuid || this.feijiUuid();
     const code = getPanPasscode(url);
-    /* legacy extraction replaced below */
-    const pwdMatch = null;
     // Keep the raw code if a provider returns malformed percent-encoding.
 
     const common = {devType:6,devModel:"Chrome",uuid,extra:2,timestamp:this.feijiEncryptHex(String(Date.now())),shareId,type:0,offset:1,limit:110,referer:""};
@@ -548,8 +542,6 @@ class LG4KZone {
     if (!m) return null;
     const pwdId = m[1];
     const passcode = getPanPasscode(url);
-    /* legacy extraction replaced below */
-    const pwdMatch = null;
 
     const uc = isUC;
     const api = uc ? "https://pc-api.uc.cn/1/clouddrive" : "https://drive-pc.quark.cn/1/clouddrive";
