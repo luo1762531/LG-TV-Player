@@ -108,7 +108,7 @@ DART_UA = "Dart/2.19(dart:io)"
 
 VIDEO_EXT = ('.mp4', '.mkv', '.ts', '.iso', '.rmvb', '.avi', '.mov', '.mpeg', '.mpg',
              '.wmv', '.3gp', '.asf', '.m4v', '.flv', '.vob', '.strm', '.tp', '.f4v',
-             '.webm', '.m2ts', '.ogv')
+             '.webm', '.m2ts', '.ogv', '.3g2', '.mts')
 
 
 def _is_video_name(name):
@@ -121,8 +121,8 @@ def _is_video_name(name):
 # 网盘链接正则（详情页通用提取）
 # ---------------------------------------------------------------------------
 PAN_RES = [
-    ("UC",   re.compile(r"https?://drive\.uc\.cn/s/[0-9a-zA-Z]+(?:\?pwd=\w+)?")),
-    ("夸克",  re.compile(r"https?://pan\.quark\.cn/s/[0-9a-zA-Z]+(?:\?pwd=\w+)?")),
+    ("UC",   re.compile(r"https?://drive\.uc\.cn/s/[0-9a-zA-Z]+(?:[?&](?:pwd|password|passcode)=[^&#]*)?")),
+    ("夸克",  re.compile(r"https?://pan\.quark\.cn/s/[0-9a-zA-Z]+(?:[?&](?:pwd|password|passcode)=[^&#]*)?")),
     ("百度",  re.compile(r"https?://pan\.baidu\.com/s/[0-9a-zA-Z_\-]+(?:\?pwd=\w+)?")),
     ("迅雷",  re.compile(r"https?://pan\.xunlei\.com/s/[\w\-]+")),
     ("天翼",  re.compile(r"https?://cloud\.189\.cn/(?:t/|web/share\?code=)[\w]+")),
@@ -3465,6 +3465,8 @@ class PanSpider(Spider):
         ent = self._link_cache.get(cache_key)
         if ent and time.time() - ent[1] < 1800:
             return ent[0]
+        if ent:
+            self._link_cache.pop(cache_key, None)
         try:
             t = site["type"]
             if t in ("pansou", "dapanso", "psou", "yunso", "mipan", "qupan", "jike"):
@@ -3494,6 +3496,14 @@ class PanSpider(Spider):
         except Exception:
             links = {"UC": [], "夸克": [], "小飞机": [], "蓝奏": [], "移动云盘": []}
         self._link_cache[cache_key] = (links, time.time())
+        # Bound memory use and discard expired entries during normal browsing.
+        now = time.time()
+        if len(self._link_cache) > 500:
+            for old_key, old_value in list(self._link_cache.items()):
+                if now - old_value[1] >= 1800:
+                    self._link_cache.pop(old_key, None)
+            while len(self._link_cache) > 500:
+                self._link_cache.pop(next(iter(self._link_cache)))
         return links
 
     def _verify_pan(self, site, vods, check_play=True, kinds=("UC",)):
