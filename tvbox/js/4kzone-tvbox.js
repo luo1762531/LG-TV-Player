@@ -17,11 +17,11 @@ const PAN_SEARCH_SITES = [
 ];
 const PAN_PREFIX = "lgpan:";
 const PAN_TYPES = [
-  ["UC", /https?:\\/\\/drive\\.uc\\.cn\\/s\\//i],
-  ["夸克", /https?:\\/\\/pan\\.quark\\.cn\\/s\\//i],
-  ["小飞机", /https?:\\/\\/share\\.feijipan\\.com\\/s\\//i],
-  ["蓝奏", /https?:\\/\\/[a-z0-9.-]*lanzou[a-z]*\\.(?:com|net|org|cn)\\//i],
-  ["移动云盘", /https?:\\/\\/yun\\.139\\.com\\/shareweb\\//i]
+  ["UC", /https?:\/\/drive\.uc\.cn\/s\//i],
+  ["夸克", /https?:\/\/pan\.quark\.cn\/s\//i],
+  ["小飞机", /https?:\/\/share\.feijipan\.com\/s\//i],
+  ["蓝奏", /https?:\/\/[a-z0-9.-]*lanzou[a-z]*\.(?:com|net|org|cn)\//i],
+  ["移动云盘", /https?:\/\/yun\.139\.com\/shareweb\//i]
 ];
 function panType(url) {
   for (const [name, rx] of PAN_TYPES) if (rx.test(String(url || ""))) return name;
@@ -37,7 +37,7 @@ function panCard(url, title, source, pwd, seen) {
   if (!u || !kind || seen.has(u)) return null;
   seen.add(u);
   return {vod_id:PAN_PREFIX + encodeURIComponent(u) + "?title=" + encodeURIComponent(String(title || "")),
-    vod_name:String(title || "").replace(/<\\/?em>/g,"").trim() || kind + "分享",
+    vod_name:String(title || "").replace(/<\/?em>/g,"").trim() || kind + "分享",
     vod_pic:"", vod_remarks:kind + " · " + source};
 }
 
