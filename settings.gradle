@@ -14,8 +14,24 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         // Pinned FongMi Media3 artifacts required by the player API surface.
-        maven { url = uri("$rootDir/third_party/maven") }
-        maven { url = uri("https://raw.githubusercontent.com/webhtv/webhtv/0eedf2f806dd569c95c82269945bb8ce30a5d495/third_party/maven") }
+        maven {
+            url = uri("$rootDir/third_party/maven")
+            content {
+                includeGroup("androidx.media3")
+                includeGroup("io.github.anilbeesetti")
+            }
+        }
+        maven {
+            url = uri("https://raw.githubusercontent.com/webhtv/webhtv/0eedf2f806dd569c95c82269945bb8ce30a5d495/third_party/maven")
+            content {
+                includeGroup("androidx.media3")
+                includeGroup("io.github.anilbeesetti")
+            }
+            metadataSources {
+                mavenPom()
+                artifact()
+            }
+        }
         mavenCentral()
         google()
         flatDir { dirs "$rootDir/app/libs" }
