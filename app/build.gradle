@@ -97,8 +97,16 @@ android {
         exclude group: 'stax', module: 'stax-api'
         exclude group: 'xpp3', module: 'xpp3'
         exclude group: 'com.android.support'
+        // Media3 RTMP uses the same classes supplied by the direct LibRtmp dependency.
+        exclude group: 'io.antmedia', module: 'rtmp-client'
         resolutionStrategy {
             force libs.okhttp
+            eachDependency { details ->
+                if (details.requested.group == 'androidx.media3') {
+                    details.useVersion(libs.versions.media3.get())
+                    details.because('Use the pinned FongMi Media3 build required by the player sources')
+                }
+            }
         }
     }
 
@@ -132,17 +140,9 @@ dependencies {
     implementation libs.concurrent.futures
     implementation libs.lifecycle.service
     implementation libs.media
-    // Official Media3 modules used by the app's standard playback and media pipelines.
-    implementation libs.media3.common
-    implementation libs.media3.datasource
-    implementation libs.media3.exoplayer
-    implementation libs.media3.exoplayer.hls
-    implementation libs.media3.extractor
-    implementation libs.media3.muxer
-    implementation libs.media3.session
-    implementation libs.media3.transformer
-    // PlayerView and its XML resources (resize_mode, use_artwork, controller attributes).
-    implementation libs.media3.ui
+    // Pinned FongMi Media3 modules provide the custom APIs referenced by the player.
+    implementation libs.bundles.media3
+    implementation libs.nextlib.media3ext
     implementation libs.palette
     implementation libs.recyclerview
     implementation libs.room.runtime
